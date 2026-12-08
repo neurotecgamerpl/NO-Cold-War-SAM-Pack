@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>S75GroundBattery</AssemblyName>
+    <RootNamespace>S75Pack</RootNamespace>
+    <LangVersion>7.2</LangVersion>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <GameDir Condition="'$(GameDir)' == ''">$(NUCLEAR_OPTION_DIR)</GameDir>
+    <GameManagedDir Condition="'$(GameManagedDir)' == '' and Exists('$(GameDir)/NuclearOption_Data/Managed/Assembly-CSharp.dll')">$(GameDir)/NuclearOption_Data/Managed</GameManagedDir>
+    <GameManagedDir Condition="'$(GameManagedDir)' == ''">$(GameDir)/Nuclear Option_Data/Managed</GameManagedDir>
+    <BepInExCoreDir Condition="'$(BepInExCoreDir)' == ''">$(GameDir)/BepInEx/core</BepInExCoreDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <EmbeddedResource><WithCulture>false</WithCulture></EmbeddedResource>
+    <Reference>
+      <Private>false</Private>
+    </Reference>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <Compile Include="src/*.cs" />
+    <Reference Include="mscorlib"><HintPath>$(GameManagedDir)/mscorlib.dll</HintPath></Reference>
+    <Reference Include="System"><HintPath>$(GameManagedDir)/System.dll</HintPath></Reference>
+    <Reference Include="System.Core"><HintPath>$(GameManagedDir)/System.Core.dll</HintPath></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManagedDir)/Assembly-CSharp.dll</HintPath></Reference>
+    <Reference Include="Mirage"><HintPath>$(GameManagedDir)/Mirage.dll</HintPath></Reference>
+    <Reference Include="BepInEx"><HintPath>$(BepInExCoreDir)/BepInEx.dll</HintPath></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExCoreDir)/0Harmony.dll</HintPath></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManagedDir)/UnityEngine.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManagedDir)/UnityEngine.CoreModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(GameManagedDir)/UnityEngine.PhysicsModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(GameManagedDir)/UnityEngine.ParticleSystemModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameManagedDir)/UnityEngine.AudioModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(GameManagedDir)/UnityEngine.ImageConversionModule.dll</HintPath></Reference>
+    <Reference Include="netstandard" Condition="Exists('$(GameManagedDir)/netstandard.dll')"><HintPath>$(GameManagedDir)/netstandard.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="assets/paint.png" LogicalName="S75.Paint" />
+    <EmbeddedResource Include="assets/shapes.bin.gz" LogicalName="S75.Shapes" />
+    <EmbeddedResource Include="assets/shapes.lod1.bin.gz" LogicalName="S75.Shapes1" />
+    <EmbeddedResource Include="assets/shapes.lod2.bin.gz" LogicalName="S75.Shapes2" />
+  </ItemGroup>
+  <Target Name="ValidateGameReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('%(Reference.HintPath)') and '%(Reference.HintPath)' != ''" Text="Missing reference: %(Reference.HintPath). Set GameDir to your Nuclear Option installation with BepInEx 5 x64 installed." />
+  </Target>
+</Project>

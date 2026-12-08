@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using Object=UnityEngine.Object;
+
+namespace S75Pack {
+internal static partial class Registration {
+    private static void InstallS300(Encyclopedia catalog,VehicleDefinition chassis,VehicleDefinition launcher,VehicleDefinition radar,
+                                    MissileDefinition stockRound,GameObject holder,HashSet<int> taken){
+        var group=new GameObject("S-300P templates");
+        group.transform.SetParent(holder.transform,false);
+        var staged=new List<UnitDefinition>();
+        try{
+            var round=Copy(stockRound,"FiveV55K","5V55K",group,taken,staged);
+            var truck=Copy(chassis,"S300P","S-300P (MSV)",group,taken,staged);
+            var flap=Copy(chassis,"FlapLid","5N63S Flap Lid (MSV)",group,taken,staged);
+            var clam=Copy(radar,"ClamShell","76N6 Clam Shell",group,taken,staged);
+            var tin=Copy(radar,"TinShield","36D6 Tin Shield",group,taken,staged);
+            S300Truck(truck,launcher,round,stockRound);
+            RoundSetup.Configure(round.unitPrefab.GetComponent<Missile>(),catalog,group.transform,false,true);
+            ConfigureRadar(flap,radar,Kind.FlapLid);
+            ConfigureRadar(clam,radar,Kind.ClamShell);
+            ConfigureRadar(tin,radar,Kind.TinShield);
+            var vehicles=new[]{truck,flap,clam,tin};
+            foreach(var d in vehicles)BatteryWrecks.Configure(d,catalog,group.transform);
+            catalog.missiles.Add(round);catalog.vehicles.AddRange(vehicles);
+            Plugin.Log.LogInfo("Registered S-300P, 5N63S Flap Lid, 76N6 Clam Shell, 36D6 Tin Shield and 5V55K.");
+        }catch(Exception e){
+            Object.Destroy(group);foreach(var d in staged)if(d)Object.Destroy(d);
+            Plugin.Log.LogError("S-300P registration failed: "+e);
+        }
+    }
+
+    private static Vector3 DeckMount(float ground,float length){
+        return new Vector3(0,ground+1.53f,-Mathf.Clamp(length*.13f,.8f,1.5f));
+    }
+
+    private static float RearOfCarrier(GroundVehicle carrier,float catalogLength){
+        var root=carrier.transform;
+        float rear=float.PositiveInfinity;
+        foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
+            var renderer=filter.GetComponent<MeshRenderer>();
+            if(!filter.sharedMesh || !renderer || !renderer.enabled || renderer.forceRenderingOff || filter.GetComponent<NativeVisualMask>())continue;
+            var bounds=filter.sharedMesh.bounds;
+            var local=root.worldToLocalMatrix*filter.transform.localToWorldMatrix;
+            var ext=bounds.extents;
+            float halfWidth=Mathf.Abs(local.m00)*ext.x+Mathf.Abs(local.m01)*ext.y+Mathf.Abs(local.m02)*ext.z;
+            if(halfWidth<.65f)continue;
+            float halfLength=Mathf.Abs(local.m20)*ext.x+Mathf.Abs(local.m21)*ext.y+Mathf.Abs(local.m22)*ext.z;
+            rear=Mathf.Min(rear,local.MultiplyPoint3x4(bounds.center).z-halfLength);
+        }
+        return float.IsInfinity(rear)?-.5f*catalogLength:rear;
+    }
+
+    private static void S300RadarModel(BatteryUnit s,Transform root,float ground,float length){
+        if(s.kind==Kind.FlapLid){
+            var deck=MeshLibrary.Place(root,"FL_Deck",DeckMount(ground,length));
+            s.yaw=MeshLibrary.Place(deck,"FL_Yaw",new Vector3(0,.66f,.68f));
+            s.pitch=MeshLibrary.Place(s.yaw,"FL_Face",new Vector3(0,1.53f,-.02f));
+            s.pitch.localRotation=Quaternion.Euler(-18f,0,0);
+        }else if(s.kind==Kind.ClamShell){
+            var mast=MeshLibrary.Place(root,"CL_Base",Vector3.up*ground);
+            s.yaw=MeshLibrary.Place(mast,"CL_Hub",Vector3.up*36f);
+            s.pitch=MeshLibrary.Place(s.yaw,"CL_Array",new Vector3(0,.71f,1.67f));
+        }else{
+            var trailer=MeshLibrary.Place(root,"TS_Base",Vector3.up*ground);
+            s.yaw=MeshLibrary.Place(trailer,"TS_Array",new Vector3(0,2.4f,1f));
+        }
+    }
+
+    private static void S300Truck(VehicleDefinition d,VehicleDefinition donor,MissileDefinition round,MissileDefinition stockRound){
+        var v=d.unitPrefab.GetComponent<GroundVehicle>();
+        var backupRadar=v.GetComponentInChildren<Radar>(true);
+        if(backupRadar){
+            MaskRadarArt(v.transform,backupRadar);
+            v.radar=null;
+            Object.DestroyImmediate(backupRadar);
+        }
+        var original=donor.unitPrefab.GetComponentsInChildren<MissileLauncher>(true).First(w=>w.missile==stockRound);
+        var originalTurret=donor.unitPrefab.GetComponentsInChildren<Turret>(true)
+            .First(t=>Member.Get<WeaponStation[]>(t,"weaponStations").Any(slot=>slot.Weapons.Contains(original)));
+        var info=Object.Instantiate(original.info);
+        info.name=Prefix+"FiveV55KInfo";info.shortName=info.weaponName="5V55K";
+        info.description="S-300P game missile";info.weaponPrefab=round.unitPrefab;info.maxSpeed=GameFlight.TopSpeed(0,false,true);
+        var roles=info.effectiveness;
+        roles.antiMissile=Mathf.Max(1f,roles.antiMissile);info.effectiveness=roles;
+        var req=info.targetRequirements;
+        req.minRange=Rules.MinRange;req.maxRange=Rules.S300ShotRange;req.lineOfSight=false;
+        req.maxSpeed=float.MaxValue;req.minValue=0f;
+        req.minAltitude=Rules.MinAltitude;req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
+
+        // Leave the native MSV root, suspension, colliders and networking on their original objects.
+        var mount=DeckMount(Ground(v),d.length);
+        // The hinge sits 1.99 m aft of deck centre. Leave room for the upright front row.
+        mount.z=RearOfCarrier(v,d.length)+1.44f;
+        var deck=MeshLibrary.Place(v.transform,"PS_Deck",mount);
+        var b=v.gameObject.AddComponent<BatteryUnit>();b.kind=Kind.S300P;b.unit=v;
+        b.yaw=MeshLibrary.Node(deck,"Canister rack",Vector3.zero);
+        b.pitch=MeshLibrary.Place(b.yaw,"PS_Tubes",new Vector3(0,.72f,-1.99f));
+        b.pitch.localRotation=Quaternion.Euler(-90,0,0);
+        var cells=new List<Transform>();
+        var lids=new List<Transform>();
+        foreach(float height in new[]{.05f,.93f})foreach(float x in new[]{-.43f,.43f}){
+            cells.Add(MeshLibrary.Node(b.pitch,"Cell "+(cells.Count+1),new Vector3(x,height,2.59f)));
+            lids.Add(MeshLibrary.Place(b.pitch,"PS_Lid",new Vector3(x,height,4.69f)));
+        }
+        b.muzzle=cells[0];
+
+        FitMobileStation(b,original,originalTurret,info,round,cells.ToArray(),Vector3.forward*18f);
+        var mouths=v.gameObject.AddComponent<TubeMouths>();mouths.lids=lids.ToArray();mouths.station=b;
+        d.code="S-300P";d.vehicleType=donor.vehicleType;d.typeIdentity=donor.typeIdentity;d.roleIdentity=donor.roleIdentity;
+        var unitRoles=d.roleIdentity;unitRoles.antiMissile=roles.antiMissile;d.roleIdentity=unitRoles;
+        d.mapIcon=donor.mapIcon;d.friendlyIcon=donor.friendlyIcon;d.hostileIcon=donor.hostileIcon;d.value=donor.value;
+        d.height=7.1f;d.description="Four-cell MSV launcher. Requires a nearby friendly 5N63S Flap Lid.";
+        HideOriginal(round.unitPrefab.transform);MeshLibrary.Place(round.unitPrefab.transform,"PS_Round",Vector3.zero);
+        round.code="5V55K";round.length=5.46f;round.description=info.description;
+        Member.Set(round.unitPrefab.GetComponent<Missile>(),"info",info);
+        var seeker=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
+        if(seeker){
+            Member.Set(seeker,"triggerMissileWarning",true);
+            Member.Set(seeker,"guidanceDelay",Mathf.Max(Member.Get<float>(seeker,"guidanceDelay"),RoundSetup.TubePopSeconds));
+        }
+        round.unitPrefab.AddComponent<FlightSmoke>().singleStage=true;
+        round.unitPrefab.AddComponent<GameFlight>();round.unitPrefab.AddComponent<ShotLifetime>();
+        round.unitPrefab.AddComponent<PilotWarningDelivery>();
+    }
+    private static void FitMobileStation(BatteryUnit b,MissileLauncher original,Turret originalTurret,WeaponInfo info,
+                                         MissileDefinition round,Transform[] cells,Vector3 push){
+        var v=b.unit;
+        var stationRoot=MeshLibrary.Node(v.transform,"Native weapon station",Vector3.zero);
+        var elevation=MeshLibrary.Node(stationRoot,"Native elevation",Vector3.zero);
+        var weapon=elevation.gameObject.AddComponent<MissileLauncher>();
+        b.launcher=weapon;weapon.info=info;weapon.missile=round;weapon.ammo=cells.Length;weapon.Rearmable=true;
+        weapon.attachedUnit=v;weapon.priority=original.priority;weapon.RequestRearmLevel=original.RequestRearmLevel;
+        foreach(string field in new[]{"fireInterval","reloadTime","railLength","railSpeed"})
+            Member.Set(weapon,field,Member.Field(original,field).GetValue(original));
+        Member.Set(weapon,"ejectionVelocity",push);
+        Member.Set(weapon,"launchTransforms",cells);Member.Set(weapon,"maxAmmo",cells.Length);
+        var source=Member.Get<AudioSource>(original,"launchSound");
+        if(source){
+            var sound=stationRoot.gameObject.AddComponent<AudioSource>();sound.clip=source.clip;sound.playOnAwake=false;
+            sound.spatialBlend=source.spatialBlend;sound.volume=source.volume;sound.pitch=source.pitch;
+            sound.outputAudioMixerGroup=source.outputAudioMixerGroup;sound.minDistance=source.minDistance;sound.maxDistance=source.maxDistance;
+            Member.Set(weapon,"launchSound",sound);
+        }
+        var ws=new WeaponStation(v,false,false,false,false);
+        ws.Weapons.Add(weapon);ws.WeaponInfo=info;ws.FullAmmo=ws.Ammo=cells.Length;
+        Member.Set(weapon,"weaponStation",ws);
+        var turret=stationRoot.gameObject.AddComponent<Turret>();b.turret=turret;
+        foreach(string field in new[]{"traverseRate","traverseRange","elevationRate","minElevation","maxElevation",
+                                      "targetAssessmentInterval","aimSolver","lockTime","armorTierOptimism"})
+            Member.Set(turret,field,Member.Field(originalTurret,field).GetValue(originalTurret));
+        Member.Set(turret,"attachedUnit",v);Member.Set(turret,"weaponStations",new[]{ws});
+        Member.Set(turret,"aimSafetyWeapon",weapon);Member.Set(turret,"elevationTransform",elevation);
+        Member.Set(turret,"criticalParts",v.GetComponentsInChildren<UnitPart>(true).Take(1).ToArray());
+        var cones=Member.Field(turret,"firingCones");cones.SetValue(turret,Array.CreateInstance(cones.FieldType.GetElementType(),0));
+        var mode=Member.Field(turret,"targetAcquisitionMode");mode.SetValue(turret,Enum.Parse(mode.FieldType,"assignedTargetDetectors"));
+        Member.Set(turret,"targetDetectors",new List<TargetDetector>());Member.Set(turret,"firesWithoutAiming",true);
+        Member.Set(turret,"newTargetSearchAfterFire",true);
+    }
+
+}
+}

@@ -11,7 +11,3 @@ A BepInEx mod for Nuclear Option. It adds 19 vehicles and stations to the missio
 3. Start the game and open the mission editor. To verify that the plugin loaded, search `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.0.0 loaded.`
 
 The pack works without Blueprinter.
-
-## Build from source
-
-This release was compiled against the Nuclear Option **0.34.6** game assembly and **BepInEx 5.4.23.3**. The project reads the game, Unity and Mirage references from your local game installation. HarmonyX comes from the BepInEx core folder.

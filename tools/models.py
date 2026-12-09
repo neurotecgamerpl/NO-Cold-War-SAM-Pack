@@ -124,7 +124,7 @@ def tube(m,a,b,r,r2=None,n=9):
         j=(i+1)%segments;u0=i/segments;u1=(i+1)/segments
         face(m,[bottom[i],bottom[j],upper[j],upper[i]],ring[i]+ring[j],
              [side[i],side[j],side[j],side[i]],[(u0,h0),(u1,h0),(u1,h1),(u0,h1)])
-def revolved_body(profile,materials,offset=0):
+def revolved_body(profile,materials,offset=0,cap_tail=True):
     """Use a common ring topology and continuous profile tangents from nose to tail."""
     zs,rs=np.asarray(profile).T
     curve=PchipInterpolator(zs,rs);tangent=curve.derivative()
@@ -134,7 +134,7 @@ def revolved_body(profile,materials,offset=0):
         pos=spokes*curve(z)+[0,offset,z]
         normal=spokes.copy();normal[:,2]=-tangent(z);normal/=np.linalg.norm(normal,axis=1)[:,None]
         return pos,normal
-    face(materials[0],ring(zs[0])[0],(0,0,-1))
+    if cap_tail:face(materials[0],ring(zs[0])[0],(0,0,-1))
     for k,(lo,hi) in enumerate(zip(zs,zs[1:])):
         samples=np.linspace(lo,hi,detail(4,2,2))
         for a,b in zip(samples,samples[1:]):
@@ -144,6 +144,24 @@ def revolved_body(profile,materials,offset=0):
                 face(materials[k],[low[i],low[j],high[j],high[i]],spokes[i]+spokes[j],
                      [n0[i],n0[j],n1[j],n1[i]],[(u0,v0),(u1,v0),(u1,v1),(u0,v1)])
     face(materials[-1],ring(zs[-1])[0],(0,0,1))
+def recessed_exhaust(mouth, radius, depth, seat, seat_radius):
+    """Model the visible lip, curved inner wall and shadowed back of the exhaust."""
+    segments=detail(72,28,12)
+    spokes=np.array([(cos(2*pi*i/segments),sin(2*pi*i/segments),0) for i in range(segments)])
+    # Material, axial distance from the lip, radius, and outward-facing side.
+    profile=[(6,seat,seat_radius),(6,mouth,radius),(6,mouth-.005,radius*.92),
+             (2,mouth+.08*depth,radius*.87),(2,mouth+.58*depth,radius*.66),
+             (4,mouth+depth,radius*.40)]
+    for (_,z0,r0),(mat,z1,r1) in zip(profile,profile[1:]):
+        p0=spokes*r0+[0,0,z0];p1=spokes*r1+[0,0,z1]
+        normals=spokes*(z0-z1);normals[:,2]=r1-r0
+        normals/=np.linalg.norm(normals,axis=1)[:,None]
+        for i in range(segments):
+            j=(i+1)%segments
+            face(mat,[p0[i],p0[j],p1[j],p1[i]],normals[i]+normals[j],
+                 [normals[i],normals[j],normals[j],normals[i]])
+    face(4,p1,(0,0,-1))
+
 def cylinder(m,x,y,z,r,h,n=20):
     tube(m,(x,y-h/2,z),(x,y+h/2,z),r,n=n)
 def bar(m,a,b,r=.028):
@@ -270,16 +288,7 @@ for booster in (True,False):
     if booster:
         tube(4,(0,0,-5.34),(0,0,-5.305),.228,.255,24)
     else:
-        # Open exhaust bell for the separated visual mesh. The mouth must not have a filled face.
-        def rim(r,z,a):return (r*cos(a),r*sin(a),z)
-        segments=detail(64,24,12)
-        for k in range(segments):
-            a=2*pi*k/segments;b=2*pi*(k+1)/segments
-            normal=(cos((a+b)/2),sin((a+b)/2),0)
-            for ra,za,rb,zb,mat,inside in [(.22,-2.50,.19,-2.58,6,False),(.19,-2.58,.263,-2.865,6,False),(.242,-2.865,.12,-2.565,4,True)]:
-                face(mat,[rim(ra,za,a),rim(ra,za,b),rim(rb,zb,b),rim(rb,zb,a)],tuple(-v for v in normal) if inside else normal)
-            face(6,[rim(.263,-2.865,a),rim(.263,-2.865,b),rim(.242,-2.865,b),rim(.242,-2.865,a)],(0,0,-1))
-            face(4,[(0,0,-2.554),rim(.12,-2.565,b),rim(.12,-2.565,a)],(0,0,-1))
+        recessed_exhaust(-2.865,.29,.30,-2.496,.31)
     if not booster:
         tube(2,(0,0,4.42),(0,0,4.57),.176,.154,32)
         for k in (-1,1):bar(6,(k*.32,.10,-1.82),(k*.32,.10,.55),.026)
@@ -500,15 +509,15 @@ for z in (-2.60,-1.65,-.70,.22,1.28,2.34,3.43,4.57):
 for z in (.15,3.58):
     for side in (-1,1):
         # The split pad leaves the lower fin free between the rails.
-        poly=[(.065,.17),(.23,.17),(.22,.70),(.145,1.247),(.075,1.226)]
+        poly=[(.065,.17),(.23,.17),(.22,.70),(.145,.987),(.075,.966)]
         prism(1,[[(side*x,y,z+dz) for x,y in poly] for dz in (-.105,.105)])
 
 group('G_Body')
 profile=[(-5.20,.29),(-5.00,.359),(-3.55,.375),(-1.1,.370),(1.60,.353),(3.0,.326),(3.83,.262),(4.34,.208),(4.91,.121),(5.60,.009)]
-revolved_body(profile,[2 if z>=3.83 else 5 for z,_ in profile[:-1]])
+revolved_body(profile,[2 if z>=3.83 else 5 for z,_ in profile[:-1]],cap_tail=False)
 for z,r in [(-4.84,.368),(-2.87,.377),(-.6,.373),(1.45,.359),(3.03,.328)]:
     tube(6,(0,0,z-.015),(0,0,z+.015),r,n=36)
-tube(4,(0,0,-5.24),(0,0,-5.19),.227,.26,n=28)
+recessed_exhaust(-5.24,.284,.33,-5.20,.29)
 for k in range(4):
     a=pi*.25+k*pi/2
     for points in [[(.337,-2.62),(.34,1.43),(.967,-1.30),(.89,-2.39)],[(.326,-4.75),(.34,-3.85),(.605,-4.43),(.61,-4.79)]]:
@@ -1120,15 +1129,20 @@ cylinder(1,0,.42,0,1.04,.36,36)
 group('MPQ_Cabin')
 cabinet(0,.90,-.54,2.30,1.67,2.42)
 cabinet(0,.64,1.06,2.25,1.14,.81)
+def panel_anchor(side, height):
+    # The upper ends sit inside the pads on the panel in its deployed local pose.
+    tilt=-14*pi/180
+    return (side*1.12,2.38+height*cos(tilt)+.19*sin(tilt),.76+height*sin(tilt)-.19*cos(tilt))
+
 for side in (-1,1):
     for z in (-1.28,-.48,.24):
         box(1,side*1.16,.80,z,.035,1.10,.64,.04)
         box(2,side*1.188,.74,z+.21,.040,.16,.036)
     for z in np.linspace(-1.5,-.83,detail(10,6,3)):
         box(2,side*1.182,1.54,z,.037,.14,.026)
-    bar(2,(side*.91,1.68,-1.30),(side*1.12,3.88,-.03),.033)
-    bar(1,(side*.86,1.60,-.98),(side*.99,2.36,.48),.075)
-    bar(2,(side*.76,1.14,1.38),(side*.93,2.09,.86),.066)
+    bar(2,(side*.91,1.68,-1.30),panel_anchor(side,1.46),.033)
+    bar(1,(side*.86,1.60,-.98),panel_anchor(side,0),.075)
+    bar(2,(side*.76,1.14,1.38),panel_anchor(side,-1.46),.066)
 ladder(-.72,-1.82,-.20,1.69,.44)
 tube(2,(.94,1.7,-1.22),(.94,3.42,-1.22),.023)
 group('MPQ_Panel')
@@ -1148,7 +1162,7 @@ for x in (-.36,0,.36):array_disk(x,-1.34,.10)
 for x in (-.74,-.23,.28,.79):box(1,x,-.74,.19,.44,.30,.038,.018)
 for x in (-1.12,1.12):
     bar(1,(x,-1.47,-.21),(x,1.46,-.21),.045)
-    for y in (-1.46,.0,1.46):box(1,x,y,-.245,.23,.11,.14,.035)
+    for y in (-1.46,.0,1.46):box(1,x,y,-.18,.23,.15,.20,.035)
 box(1,0,-1.53,.205,1.70,.052,.045,.009)
 group('PT_Round')
 profile=[(-2.70,.156),(-2.60,.208),(-2.38,.222),(1.13,.221),(1.79,.215),(2.14,.168),(2.51,.068),(2.67,.008)]

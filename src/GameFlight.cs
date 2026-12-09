@@ -41,7 +41,10 @@ public sealed class GameFlight:MonoBehaviour {
         if(age<=RoundSetup.BoosterSeconds)
             return Mathf.Lerp(0f,.45f,age/RoundSetup.BoosterSeconds);
         float secondAge=age-RoundSetup.BoosterSeconds;
-        if(gammon)return Mathf.Lerp(.45f,1f,secondAge/RoundSetup.GammonSustain);
+        if(gammon){
+            float progress=Mathf.Clamp01(secondAge/RoundSetup.GammonSustain);
+            return Mathf.Lerp(.45f,1f,Mathf.Min(1f,progress*1.025f));
+        }
         if(secondAge<=RoundSetup.SecondBoostSeconds)
             return Mathf.Lerp(.45f,.58f,secondAge/RoundSetup.SecondBoostSeconds);
         return Mathf.Lerp(.58f,1f,(secondAge-RoundSetup.SecondBoostSeconds)/(RoundSetup.SecondSeconds-RoundSetup.SecondBoostSeconds));

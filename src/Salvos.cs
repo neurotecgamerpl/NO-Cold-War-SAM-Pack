@@ -111,20 +111,27 @@ public sealed class ShotLifetime:MonoBehaviour {
     internal bool MatchesLaunch(Radar radar,Unit candidate){
         return pinned && sourceAtLaunch && sourceAtLaunch==radar && targetAtLaunch && targetAtLaunch==candidate;
     }
-    private float missingSince=-1f,nextCheck;
+    private float missingSince=-1f,missSince=-1f,nextCheck;
+    private bool hadLiveTrack;
     internal void Bind(ShotSlot owner,Missile m){
         slot=owner;round=m;missingSince=-1;
         pinned=Rules.Is(m,"S75Pack_FiveV55K") || Rules.Is(m,"S75Pack_HawkRound");
         if(pinned){sourceAtLaunch=owner.shooter.unit.radar as Radar;targetAtLaunch=owner.target;}
     }
     private void Start(){
-        if(slot!=null)return;
-        var m=GetComponent<Missile>();
-        if(m && m.IsServer && m.owner)Salvos.Spawned(m,Member.Get<Unit>(m,"target"),m.owner);
+        round=GetComponent<Missile>();
+        if(slot==null && round && round.IsServer && round.owner)
+            Salvos.Spawned(round,Member.Get<Unit>(round,"target"),round.owner);
     }
     private void Update(){
-        if(slot==null || Time.time<nextCheck)return;
+        if(!round || !round.IsServer || Time.time<nextCheck)return;
         nextCheck=Time.time+.10f;
+        if(!round.disabled && ConfirmedMiss()){
+            Release();
+            round.Detonate(round.rb.velocity,false,false);
+            return;
+        }
+        if(slot==null)return;
         if(round && !round.disabled && Rules.PatriotRound(round)){
             if(!slot.target || slot.target.disabled || !slot.patriotStation ||
                !slot.patriotStation.unit || slot.patriotStation.unit.disabled || !Rules.LiveRadar(slot.patriotStation.sensor)){
@@ -141,16 +148,26 @@ public sealed class ShotLifetime:MonoBehaviour {
         if(!round || round.disabled || !slot.target || slot.target.disabled || !slot.target.NetworkHQ ||
            slot.side==slot.target.NetworkHQ || round.targetID!=slot.target.persistentID){Release();return;}
         if(Rules.Is(round,"S75Pack_HawkRound") && (!slot.dedicated || slot.dedicated.hawkChannel!=slot || !Rules.LiveRadar(slot.dedicated.sensor) || !slot.dedicated.Tracks(slot.target))){Release();return;}
-        if(round.timeSinceSpawn<1f || !round.rb || !round.MissedTarget()){missingSince=-1f;return;}
-        if(missingSince<0)missingSince=Time.time;
-        else if(Time.time-missingSince>=.30f)Release();
+    }
+    private bool ConfirmedMiss(){
+        // The native aim point is a placeholder until the launched round has a valid track.
+        if(round.timeSinceSpawn<1f || !round.rb || !round.IsTangible() || !round.IsArmed()){
+            missSince=-1f;return false;
+        }
+        if(!round.MissedTarget()){
+            if(round.targetID.IsValid)hadLiveTrack=true;
+            missSince=-1f;return false;
+        }
+        if(!hadLiveTrack)return false;
+        if(missSince<0f)missSince=Time.time;
+        return Time.time-missSince>=.30f;
     }
     internal void DropPatriotContact(){
         contactWithdrawn=true;
         if(round && round.IsServer)round.SetTarget(null);
         Release();
     }
-    private void OnDisable(){Release();contactWithdrawn=false;pinned=false;targetAtLaunch=null;sourceAtLaunch=null;}
+    private void OnDisable(){Release();hadLiveTrack=false;missSince=-1f;missingSince=-1f;nextCheck=0f;contactWithdrawn=false;pinned=false;targetAtLaunch=null;sourceAtLaunch=null;}
     private void Release(){
         if(slot!=null && slot.dedicated)pinned=false;
         if(slot!=null && ReferenceEquals(slot.round,round))slot.Released();

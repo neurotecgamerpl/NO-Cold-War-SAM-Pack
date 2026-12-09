@@ -10,15 +10,19 @@ using Mirage;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
+[assembly: AssemblyFileVersion(S75Pack.Plugin.Release+".0")]
+[assembly: AssemblyInformationalVersion(S75Pack.Plugin.Release)]
+
 namespace S75Pack {
-[BepInPlugin("no.ground.s75battery","Cold War SAM Pack","1.8.3")]
+[BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
 public sealed class Plugin:BaseUnityPlugin {
+    internal const string Release="1.0.1";
     internal static ManualLogSource Log;
     private void OnDestroy(){Salvos.Clear();}
     private void Awake(){
         Log=Logger;
         new Harmony("no.ground.s75battery").PatchAll(typeof(Plugin).Assembly);
-        Log.LogInfo("Cold War SAM Pack 1.8.3 loaded.");
+        Log.LogInfo("Cold War SAM Pack "+Release+" loaded.");
     }
 }
 
@@ -179,7 +183,7 @@ internal static partial class Registration {
         var pivot=gammon?new Vector3(0,1.72f,-.64f):new Vector3(0,1.18f,-.99f);
         var pitch=MeshLibrary.Node(yaw,"Rail elevation",pivot);pitch.localRotation=Quaternion.Euler(-32,0,0);
         MeshLibrary.Place(pitch,gammon?"G_Rail":"L_Rail",Vector3.forward*(gammon?1.40f:1.82f));
-        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.60f,4.02f):new Vector3(0,.96f,4.61f));
+        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.34f,4.02f):new Vector3(0,.96f,4.61f));
         if(gammon)GammonArt.Round(shell);
         else{MeshLibrary.Place(shell,"RoundBody",Vector3.zero);MeshLibrary.Place(shell,"RoundBooster",Vector3.zero);}
         var muzzle=MeshLibrary.Node(pitch,"Spawn",shell.localPosition);
@@ -190,6 +194,7 @@ internal static partial class Registration {
         if(gammon)smoke.pods=GammonArt.Round(round.unitPrefab.transform);
         else{
             MeshLibrary.Place(round.unitPrefab.transform,"RoundBody",Vector3.zero);
+            if(!GameManager.IsHeadless)round.unitPrefab.AddComponent<S75SustainGlow>();
             smoke.booster=MeshLibrary.Place(round.unitPrefab.transform,"RoundBooster",Vector3.zero);
         }
         var seeker=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
@@ -259,6 +264,11 @@ internal static partial class Registration {
             if(kind==Kind.P12){var mast=MeshLibrary.Place(deck,"P12_Mast",Vector3.up*1.73f);s.yaw=MeshLibrary.Place(mast,"P12_Array",Vector3.up*2.15f);}
             else s.yaw=MeshLibrary.Place(deck,"P15_Array",Vector3.up*1.79f);
             d.code=kind==Kind.P12?"P-12":"P-15";d.description="MSV mobile search radar. Provides the local radar link for SNR-75.";
+        }
+        float sweep=Rules.SweepSeconds(kind);
+        if(sweep>0f){
+            Member.Set(radar,"checkInterval",sweep);
+            Member.Set(radar,"alertCheckInterval",sweep);
         }
         if(kind==Kind.P35 || kind==Kind.P12 || kind==Kind.TinShield){
             var settings=radar.RadarParameters;

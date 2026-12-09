@@ -73,8 +73,40 @@ internal static partial class Registration {
         return mount;
     }
 
+    // Seat the upfit on the rear cargo floor. Cloned templates are inactive, so
+    // scene raycasts cannot see their colliders. Sample the visible stock mesh instead.
+    private static Vector3 RearHltMount(GroundVehicle vehicle,float ground,float length){
+        var mount=HawkMount(vehicle,ground,length);
+        mount.z-=1.05f;
+        float floor=float.NegativeInfinity;
+        foreach(var filter in vehicle.GetComponentsInChildren<MeshFilter>(true)){
+            var renderer=filter.GetComponent<MeshRenderer>();
+            var mesh=filter.sharedMesh;
+            if(!mesh || !mesh.isReadable || !renderer || !renderer.enabled || renderer.forceRenderingOff ||
+               filter.GetComponent<NativeVisualMask>())continue;
+            var local=vehicle.transform.worldToLocalMatrix*filter.transform.localToWorldMatrix;
+            var vertices=mesh.vertices;
+            for(int i=0;i<vertices.Length;i++)vertices[i]=local.MultiplyPoint3x4(vertices[i]);
+            var triangles=mesh.triangles;
+            for(int i=0;i<triangles.Length;i+=3){
+                Vector3 a=vertices[triangles[i]],b=vertices[triangles[i+1]],c=vertices[triangles[i+2]];
+                if(Mathf.Abs(a.y-b.y)>.025f || Mathf.Abs(a.y-c.y)>.025f ||
+                   a.y>mount.y+.04f || a.y<mount.y-.50f)continue;
+                // Only substantial horizontal surfaces under the middle of the upfit qualify.
+                var n=Vector3.Cross(b-a,c-a);
+                if(n.y<.10f)continue;
+                var point=new Vector3(mount.x,a.y,mount.z);
+                if(Vector3.Cross(b-a,point-a).y<-.0001f || Vector3.Cross(c-b,point-b).y<-.0001f ||
+                   Vector3.Cross(a-c,point-c).y<-.0001f)continue;
+                floor=Mathf.Max(floor,(a.y+b.y+c.y)/3f);
+            }
+        }
+        mount.y=float.IsNegativeInfinity(floor)?mount.y-.21f:floor;
+        return mount;
+    }
+
     private static void HawkRadar(BatteryUnit s,Transform root,float ground,VehicleDefinition d){
-        var deck=MeshLibrary.Place(root,"HK_Deck",HawkMount(s.unit,ground,d.length));
+        var deck=MeshLibrary.Place(root,"HK_Deck",RearHltMount(s.unit,ground,d.length)+Vector3.up*.05f);
         var cabin=MeshLibrary.Place(deck,"HK_Cabin",Vector3.up*.23f);
         string array=s.kind==Kind.HPIR?"HK_HPIR_Yaw":s.kind==Kind.PAR?"HK_PAR":"HK_CWAR";
         s.yaw=MeshLibrary.Place(cabin,array,new Vector3(0,1.27f,-.13f));

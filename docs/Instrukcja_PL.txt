@@ -1,4 +1,4 @@
-Cold War SAM Pack 1.8.3 • Nuclear Option
+Cold War SAM Pack 1.0.1 • Nuclear Option
 
 INSTALACJA
 Wymagany jest BepInEx 5 x64. Zamknij grę i skopiuj katalog BepInEx z archiwum do głównego folderu Nuclear Option. Ścieżka po rozpakowaniu
@@ -8,12 +8,20 @@ Przy aktualizacji ze starszej wersji S-75 Ground Battery nadpisz poprzedni plik 
 
 Uruchom grę ponownie. Dziewiętnaście jednostek jest rejestrowanych w kategorii pojazdów w edytorze misji.
 
-ZMIANY W 1.8.3
+ZMIANY W 1.0.1
+• Host kończy lot każdego z sześciu rodzajów pocisków moda po potwierdzonym chybieniu. Gra obsługuje efekt autodestrukcji i jego synchronizację. Chwilowe błędy wskazania przy starcie nie wystarczają do wywołania tego efektu.
+• Zabudowy PAC-1, PAC-2, AN/MPQ-53, HPIR, PAR i CWAR cofnięto na pace HLT. Wysokość montażu zależy od powierzchni paki. Pręty za panelem MPQ-53 dochodzą do jego uchwytów.
+• SA-5 znajduje się o 26 cm bliżej szyny. Tempo rozpędzania w drugim stopniu zwiększono o 2,5%. Dysze drugiego stopnia SA-5 i S-75 mają wklęsłe wnętrza na wszystkich trzech poziomach szczegółowości. S-75 ma światło przy wylocie przez czas pracy drugiego stopnia.
+• Obroty i odstępy między skanami w grze wynoszą odpowiednio: P-12 i P-15 – 6 obr./min i 10 s, P-35 – 10 obr./min i 6 s, 36D6 – 12 obr./min i 5 s, PAR i CWAR – 20 obr./min i 3 s. Nieruchomy panel AN/MPQ-53 odświeża swój sektor co 1,5 s czasu gry.
+
+ZMIANY W 1.0.0
 • PAC-1 i PAC-2 mają niższy cokół oraz krótsze podpory. Oś podnoszenia kontenerów jest o 34 cm niżej. Kąt po rozłożeniu obu wyrzutni wynosi 38°.
 • Położenie S-300P zależy od tylnej krawędzi podwozia MSV. Po rozstawieniu cały pakiet tub wystaje za tył pojazdu. Osie obrotu, pokrywy i punkty startu przemieszczają się razem z zabudową.
 • W S-75 zamiast P-12 lub P-15 można użyć dowolnego czynnego sojuszniczego radaru obserwacji z podstawowej gry. W SA-5 radar z gry może zastąpić P-35, a w zestawie Hawk może zastąpić AN/MPQ-50 PAR. Mod korzysta z kontaktów opublikowanych przez wybrany radar. Radary kierowania pozostają wymagane.
-• PAC-2 nadal używa standardowego komponentu SARH. Jego opóźnienie naprowadzania daje początkowe wznoszenie. Wersja 1.8.3 nie dodaje wysokiego łuku z końcowym nurkowaniem na poruszający się cel.
+• PAC-2 nadal używa standardowego komponentu SARH. Jego opóźnienie naprowadzania daje początkowe wznoszenie. Wersja 1.0.0 nie dodaje wysokiego łuku z końcowym nurkowaniem na poruszający się cel.
 • Sześć zaktualizowanych angielskich plansz znajduje się w katalogu Guides_EN.
+
+HISTORIA WCZEŚNIEJSZYCH WERSJI ROBOCZYCH
 
 ZMIANY W 1.8.2
 • Obie wyrzutnie Patriot po zatrzymaniu rozkładają kontenery do 38°. Przeniesiono zawias pod tylną część pakietu i podniesiono prowadnice. Kontenery, pokrywy i punkty startu obracają się razem.

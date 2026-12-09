@@ -37,7 +37,7 @@ internal static partial class Registration {
     }
 
     private static void PatriotRadar(BatteryUnit station,Transform root,float ground,VehicleDefinition definition){
-        var deck=MeshLibrary.Place(root,"MPQ_Base",HawkMount(station.unit,ground,definition.length));
+        var deck=MeshLibrary.Place(root,"MPQ_Base",RearHltMount(station.unit,ground,definition.length));
         station.yaw=MeshLibrary.Place(deck,"MPQ_Cabin",Vector3.up*.60f);
         station.pitch=MeshLibrary.Place(station.yaw,"MPQ_Panel",new Vector3(0,2.38f,.76f));
         station.pitch.localRotation=Quaternion.Euler(-14,0,0);
@@ -70,7 +70,7 @@ internal static partial class Registration {
         var roles=info.effectiveness;roles.antiMissile=Mathf.Max(1f,roles.antiMissile);info.effectiveness=roles;
         var req=info.targetRequirements;
         req.maxSpeed=float.MaxValue;req.minValue=0f;req.minRange=Rules.Minimum(kind);req.maxRange=two?Rules.Pac2Range:Rules.Pac1Range;req.lineOfSight=false;info.targetRequirements=req;
-        var deck=MeshLibrary.Place(vehicle.transform,"PT_Deck",HawkMount(vehicle,Ground(vehicle),d.length));
+        var deck=MeshLibrary.Place(vehicle.transform,"PT_Deck",RearHltMount(vehicle,Ground(vehicle),d.length));
         var b=vehicle.gameObject.AddComponent<BatteryUnit>();b.kind=kind;b.unit=vehicle;
         b.yaw=MeshLibrary.Place(deck,"PT_Cradle",new Vector3(0,.42f,-.62f));
         b.pitch=MeshLibrary.Node(b.yaw,"Elevation hinge",new Vector3(0,.78f,-1.60f));

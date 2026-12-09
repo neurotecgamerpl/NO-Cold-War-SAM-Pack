@@ -4,13 +4,20 @@ A BepInEx mod for Nuclear Option. It adds 19 vehicles and stations to the missio
 
 **AI disclosure.** AI tools assisted with development of the plugin, models, and documentation.
 
-## Install version 1.0.0
+## Install version 1.0.1
 
 1. Install BepInEx 5 x64 in your Nuclear Option game folder.
-2. Download `Cold_War_SAM_Pack_1.0.0.zip` from the GitHub release. Close the game and merge the archive’s `BepInEx` folder into your game folder.
-3. Start the game and open the mission editor. To verify that the plugin loaded, search `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.0.0 loaded.`
+2. Download `Cold_War_SAM_Pack_1.0.1.zip` from the GitHub release. Close the game and merge the archive’s `BepInEx` folder into your game folder.
+3. Start the game and open the mission editor. To verify that the plugin loaded, search `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.0.1 loaded.`
 
 Upgrading from S-75 Ground Battery uses the same plugin path and unit IDs. The host and all clients should use the same release. The pack works without Blueprinter.
+
+## Changes since 1.0.0
+
+- All six pack missiles use the game's networked self-destruct effect after a confirmed miss.
+- Both Patriot launchers, the AN/MPQ-53 and the three Hawk radars sit farther back on the HLT bed. The MPQ-53 support rods meet the panel mounts.
+- The SA-5 sits 26 cm closer to its rail and gains speed 2.5% faster in its second stage until the existing game speed cap. The SA-5 and S-75 have recessed exhaust geometry. The S-75 also has a second-stage exhaust light.
+- The MPQ-53 refreshes its sector every 1.5 seconds of game time. Rotating radar search updates now follow one full visual revolution.
 
 ## Build from source
 
@@ -35,7 +42,7 @@ python3 tools/build.py --game-dir "/path/to/Nuclear Option"
 
 ## Edit models or paint
 
-The `assets/` directory contains the four production resources for version 1.8.3. You can build the plugin directly from those files. To change the artwork, edit the Python generators in `tools/` and run the relevant command.
+The `assets/` directory contains the four production resources for version 1.0.1. You can build the plugin directly from those files. To change the artwork, edit the Python generators in `tools/` and run the relevant command.
 
 ```sh
 python -m pip install numpy scipy Pillow

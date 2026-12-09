@@ -29,7 +29,7 @@ internal static class RoundSetup {
             motors.SetValue(motor,0);
         }else motors.SetValue(Phase(stages[0],BoosterSeconds,first,.90f,gammon),0);
         if(gammon){
-            motors.SetValue(Phase(sustain,GammonSustain,second,.18f,true),1);
+            motors.SetValue(Phase(sustain,GammonSustain,second,.1845f,true),1);
         }else if(!five && !hawk && pac==0){
             motors.SetValue(Phase(sustain,SecondBoostSeconds,second*SecondBoostSeconds/SecondSeconds,.94f,false),1);
             motors.SetValue(Phase(sustain,SecondSeconds-SecondBoostSeconds,second*(SecondSeconds-SecondBoostSeconds)/SecondSeconds,.84f,false),2);

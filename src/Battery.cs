@@ -10,6 +10,20 @@ internal static class Rules {
     internal const float MinRange=5000,MaxRange=60000,MinAltitude=100,MaxAltitude=35000;
     internal const float RadarLink=5000,LauncherLink=300,SupplyRadius=500;
     internal const float Pac1Range=70000f,Pac2Range=160000f,PatriotRadarRange=170000f;
+    internal static float ScanRPM(Kind kind){
+        switch(kind){
+            case Kind.P12: case Kind.P15: return 6f;
+            case Kind.P35: return 10f;
+            case Kind.TinShield: return 12f;
+            case Kind.PAR: case Kind.CWAR: return 20f;
+            default: return 0f;
+        }
+    }
+    internal static float SweepSeconds(Kind kind){
+        if(kind==Kind.MPQ53)return 1.5f;
+        float rpm=ScanRPM(kind);
+        return rpm>0f?60f/rpm:0f;
+    }
     internal static float Minimum(Kind kind){
         switch(kind){
             case Kind.Gammon: return 7000f;
@@ -196,7 +210,7 @@ public sealed class BatteryUnit:MonoBehaviour {
     }
     // The game clears detectedTargets at the start of each scan. Keep the last published
     // P-35 cue briefly so asynchronous sensor callbacks can arrive in either order.
-    internal void RecordCue(Unit target){if(Hostile(target))contacts[target]=Time.time+3f;}
+    internal void RecordCue(Unit target){if(Hostile(target))contacts[target]=Time.time+Rules.SweepSeconds(kind)+.5f;}
     internal bool HasCue(Unit target){
         float until;return target && contacts.TryGetValue(target,out until) && until>=Time.time;
     }
@@ -484,7 +498,7 @@ public sealed class BatteryUnit:MonoBehaviour {
             Unit visual=displayStation.DisplayTarget();
             if(visual)Aim(visual,0f,30f,22f,-4f,85f,5f*Mathf.Sin(Time.time*2.25f));
         }else if(Rules.LiveRadar(sensor)){
-            yaw.Rotate(Vector3.up,Time.deltaTime*(kind==Kind.P12?28f:38f),Space.Self);
+            yaw.Rotate(Vector3.up,Time.deltaTime*6f*Rules.ScanRPM(kind),Space.Self);
         }
     }
     private void Aim(Unit target,float rest,float turnSpeed,float pitchSpeed,float minPitch,float maxPitch,float nod=0f){

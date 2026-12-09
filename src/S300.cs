@@ -36,7 +36,40 @@ internal static partial class Registration {
         return new Vector3(0,ground+1.53f,-Mathf.Clamp(length*.13f,.8f,1.5f));
     }
 
-    private static float RearOfCarrier(GroundVehicle carrier,float catalogLength){
+    private static Bounds? CargoBedBounds(GroundVehicle vehicle,float ground){
+        Transform root=vehicle.transform;
+        Bounds? result=null;
+        float bestArea=0f;
+        foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
+            var renderer=filter.GetComponent<MeshRenderer>();
+            if(!filter.sharedMesh || !renderer || !renderer.enabled || renderer.forceRenderingOff || filter.GetComponent<NativeVisualMask>())continue;
+            string name=(filter.name+" "+filter.sharedMesh.name).ToLowerInvariant();
+            if(!name.Contains("bed") && !name.Contains("deck"))continue;
+            var bounds=filter.sharedMesh.bounds;
+            var local=root.worldToLocalMatrix*filter.transform.localToWorldMatrix;
+            var bed=new Bounds(local.MultiplyPoint3x4(bounds.center),Vector3.zero);
+            for(int i=0;i<8;i++){
+                var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                bed.Encapsulate(local.MultiplyPoint3x4(corner));
+            }
+            float area=bed.size.x*bed.size.z;
+            if(bed.size.x<1.6f || bed.size.z<3f || bed.size.y>1.0f || bed.max.y<ground+1f || bed.max.y>ground+2.6f || area<=bestArea)continue;
+            result=bed;bestArea=area;
+        }
+        return result;
+    }
+
+    private static void SampleRearEdge(Vector3 a,Vector3 b,float x,ref float rear){
+        if((a.x<x && b.x<x) || (a.x>x && b.x>x))return;
+        float z=Mathf.Abs(b.x-a.x)<.00001f?Mathf.Min(a.z,b.z):Mathf.Lerp(a.z,b.z,(x-a.x)/(b.x-a.x));
+        rear=Mathf.Min(rear,z);
+    }
+
+    private static float RearOfBed(GroundVehicle carrier,float ground,float catalogLength){
+        var namedBed=CargoBedBounds(carrier,ground);
+        if(namedBed.HasValue)return namedBed.Value.min.z;
+        // A combined truck mesh can include mudguards and a bumper aft of the cargo floor.
+        float left=float.PositiveInfinity,right=float.PositiveInfinity;
         var root=carrier.transform;
         float rear=float.PositiveInfinity;
         foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
@@ -49,7 +82,20 @@ internal static partial class Registration {
             if(halfWidth<.65f)continue;
             float halfLength=Mathf.Abs(local.m20)*ext.x+Mathf.Abs(local.m21)*ext.y+Mathf.Abs(local.m22)*ext.z;
             rear=Mathf.Min(rear,local.MultiplyPoint3x4(bounds.center).z-halfLength);
+            if(!filter.sharedMesh.isReadable || halfWidth<.8f || halfLength<1.5f)continue;
+            var vertices=filter.sharedMesh.vertices;
+            for(int i=0;i<vertices.Length;i++)vertices[i]=local.MultiplyPoint3x4(vertices[i]);
+            var indices=filter.sharedMesh.triangles;
+            for(int i=0;i<indices.Length;i+=3){
+                Vector3 a=vertices[indices[i]],b=vertices[indices[i+1]],c=vertices[indices[i+2]];
+                if(a.y<ground+1.12f || a.y>ground+1.87f || Mathf.Abs(b.y-a.y)>.025f ||
+                   Mathf.Abs(c.y-a.y)>.025f || Vector3.Cross(b-a,c-a).y<.08f)continue;
+                SampleRearEdge(a,b,-.55f,ref left);SampleRearEdge(b,c,-.55f,ref left);SampleRearEdge(c,a,-.55f,ref left);
+                SampleRearEdge(a,b,.55f,ref right);SampleRearEdge(b,c,.55f,ref right);SampleRearEdge(c,a,.55f,ref right);
+            }
         }
+        float floorRear=Mathf.Max(left,right);
+        if(floorRear>=rear-.05f && floorRear<=rear+1.0f && !float.IsInfinity(floorRear))return floorRear;
         return float.IsInfinity(rear)?-.5f*catalogLength:rear;
     }
 
@@ -91,19 +137,21 @@ internal static partial class Registration {
         req.minAltitude=Rules.MinAltitude;req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
 
         // Leave the native MSV root, suspension, colliders and networking on their original objects.
-        var mount=DeckMount(Ground(v),d.length);
-        // The hinge sits 1.99 m aft of deck centre. Leave room for the upright front row.
-        mount.z=RearOfCarrier(v,d.length)+1.44f;
+        float ground=Ground(v);
+        var mount=DeckMount(ground,d.length);
+        // PS_Deck is 4.76 m long and centered on its mount.
+        mount.z=RearOfBed(v,ground,d.length)+2.38f;
         var deck=MeshLibrary.Place(v.transform,"PS_Deck",mount);
         var b=v.gameObject.AddComponent<BatteryUnit>();b.kind=Kind.S300P;b.unit=v;
         b.yaw=MeshLibrary.Node(deck,"Canister rack",Vector3.zero);
-        b.pitch=MeshLibrary.Place(b.yaw,"PS_Tubes",new Vector3(0,.72f,-1.99f));
+        b.pitch=MeshLibrary.Node(b.yaw,"Frame hinge",new Vector3(0,.53f,-2.22f));
+        var rack=MeshLibrary.Place(b.pitch,"PS_Tubes",new Vector3(0,.61f,-.12f));
         b.pitch.localRotation=Quaternion.Euler(-90,0,0);
         var cells=new List<Transform>();
         var lids=new List<Transform>();
         foreach(float height in new[]{.05f,.93f})foreach(float x in new[]{-.43f,.43f}){
-            cells.Add(MeshLibrary.Node(b.pitch,"Cell "+(cells.Count+1),new Vector3(x,height,2.59f)));
-            lids.Add(MeshLibrary.Place(b.pitch,"PS_Lid",new Vector3(x,height,4.69f)));
+            cells.Add(MeshLibrary.Node(rack,"Cell "+(cells.Count+1),new Vector3(x,height,2.59f)));
+            lids.Add(MeshLibrary.Place(rack,"PS_Lid",new Vector3(x,height,4.69f)));
         }
         b.muzzle=cells[0];
 

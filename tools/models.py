@@ -144,7 +144,7 @@ def revolved_body(profile,materials,offset=0,cap_tail=True):
                 face(materials[k],[low[i],low[j],high[j],high[i]],spokes[i]+spokes[j],
                      [n0[i],n0[j],n1[j],n1[i]],[(u0,v0),(u1,v0),(u1,v1),(u0,v1)])
     face(materials[-1],ring(zs[-1])[0],(0,0,1))
-def recessed_exhaust(mouth, radius, depth, seat, seat_radius):
+def recessed_exhaust(mouth, radius, depth, seat, seat_radius, offset=0):
     """Model the visible lip, curved inner wall and shadowed back of the exhaust."""
     segments=detail(72,28,12)
     spokes=np.array([(cos(2*pi*i/segments),sin(2*pi*i/segments),0) for i in range(segments)])
@@ -153,7 +153,7 @@ def recessed_exhaust(mouth, radius, depth, seat, seat_radius):
              (2,mouth+.08*depth,radius*.87),(2,mouth+.58*depth,radius*.66),
              (4,mouth+depth,radius*.40)]
     for (_,z0,r0),(mat,z1,r1) in zip(profile,profile[1:]):
-        p0=spokes*r0+[0,0,z0];p1=spokes*r1+[0,0,z1]
+        p0=spokes*r0+[0,offset,z0];p1=spokes*r1+[0,offset,z1]
         normals=spokes*(z0-z1);normals[:,2]=r1-r0
         normals/=np.linalg.norm(normals,axis=1)[:,None]
         for i in range(segments):
@@ -482,12 +482,12 @@ for side in (-1,1):
         bar(3,(side*1.474,.43,z-.20),(side*1.474,.81,z+.18),.018)
         for y in (.42,.81):
             tube(2,(side*1.47,y,z+.21),(side*1.49,y,z+.21),.029,n=6)
-    side_prism(1,side*.54,.15,[(-1.43,.32),(-1.08,1.45),(-.78,1.93),(-.51,1.92),(.42,.47),(.55,.28)])
-    tube(2,(side*.55,1.72,-.64),(side*.68,1.72,-.64),.245,n=28)
-    tube(3,(side*.68,1.72,-.64),(side*.72,1.72,-.64),.127,n=20)
+    side_prism(1,side*.54,.15,[(-1.83,.21),(-1.73,.65),(-1.54,.98),(-1.27,.98),(-.63,.40),(-.48,.19)])
+    tube(2,(side*.55,.77,-1.40),(side*.68,.77,-1.40),.205,n=28)
+    tube(3,(side*.68,.77,-1.40),(side*.72,.77,-1.40),.115,n=20)
     bar(2,(side*.68,.18,-1.35),(side*.58,.23,-3.50),.057)
 box(2,0,.145,.46,2.15,.16,4.14,.05)
-tube(2,(-.63,1.72,-.64),(.63,1.72,-.64),.17,n=32)
+tube(2,(-.63,.77,-1.40),(.63,.77,-1.40),.17,n=32)
 # A shallow shield and diagonal ribs finish the rear silhouette.
 lip=[(-3.00,.20,.63),(-3.31,.26,.80),(-3.63,.40,.91),(-4.04,.63,1.00)]
 for (za,ya,wa),(zb,yb,wb) in zip(lip,lip[1:]):
@@ -525,8 +525,8 @@ for k in range(4):
 group('G_Pod')
 pod_offset=.595
 pod_profile=[(-5.40,.147),(-5.20,.206),(-4.96,.237),(-2.39,.222),(-1.71,.168),(-1.04,.012)]
-revolved_body(pod_profile,[5]*(len(pod_profile)-1),pod_offset)
-tube(4,(0,pod_offset,-5.46),(0,pod_offset,-5.38),.119,.15,n=24)
+revolved_body(pod_profile,[5]*(len(pod_profile)-1),pod_offset,cap_tail=False)
+recessed_exhaust(-5.46,.143,.166,-5.40,.147,pod_offset)
 for z,r in [(-5.13,.221),(-2.47,.226)]:tube(6,(0,pod_offset,z-.021),(0,pod_offset,z+.021),r,n=28)
 prism(5,[[(x,y,z) for y,z in ((.79,-4.91),(.79,-3.99),(1.05,-4.60),(1.06,-5.03))] for x in (-.015,.015)])
 
@@ -777,8 +777,8 @@ group('PS_Deck')
 box(2,0,.09,0,2.38,.18,4.76,.05)
 for side in (-1,1):
     box(1,side*1.002,.28,-.04,.15,.29,4.63,.045)
-    side_prism(0,side*1.03,.22,[(-2.31,.26),(-2.19,.78),(-1.85,.88),(-1.52,.34),(-1.51,.19)])
-    tube(2,(side*.91,.72,-1.99),(side*1.12,.72,-1.99),.16,n=20)
+    side_prism(0,side*1.03,.22,[(-2.38,.19),(-2.35,.49),(-2.28,.65),(-2.15,.66),(-1.85,.32),(-1.81,.19)])
+    tube(2,(side*.90,.53,-2.22),(side*1.15,.53,-2.22),.115,n=20)
     cabinet(side*1.038,.59,1.67,.23,.70,1.17)
     box(1,side*1.036,.96,1.67,.24,.06,1.25)
 group('PS_Tubes')
@@ -806,7 +806,12 @@ for x in (-.43,.43):
 for z in (.48,2.72):
     box(1,0,-.39,z,1.75,.081,.22,.034)
     for side in (-1,1):bar(2,(side*.83,-.35,z),(side*.83,1.01,z),.044)
-for side in (-1,1):bar(1,(side*.75,-.38,-.1),(side*.75,-.38,4.44),.068)
+# The two rails, cross pin and deck bearings share the frame hinge in the transport pose.
+tube(2,(-.95,-.61,.12),(.95,-.61,.12),.085,n=24)
+for side in (-1,1):
+    box(1,side*.75,-.61,2.18,.13,.14,4.52,.025)
+    for z in (.48,2.72):
+        box(2,side*.75,-.50,z,.14,.24,.21,.025)
 
 group('PS_Lid')
 tube(2,(0,0,-.01),(0,0,.03),.389,.366,n=28)

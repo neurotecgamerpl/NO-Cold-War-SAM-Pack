@@ -1,4 +1,4 @@
-Cold War SAM Pack 1.0.1 • Nuclear Option
+Cold War SAM Pack 1.0.2 • Nuclear Option
 
 INSTALACJA
 Wymagany jest BepInEx 5 x64. Zamknij grę i skopiuj katalog BepInEx z archiwum do głównego folderu Nuclear Option. Ścieżka po rozpakowaniu
@@ -7,6 +7,11 @@ Nuclear Option/BepInEx/plugins/S75GroundBattery/S75GroundBattery.dll
 Przy aktualizacji ze starszej wersji S-75 Ground Battery nadpisz poprzedni plik DLL w tym samym katalogu. BepInEx wyświetli nazwę Cold War SAM Pack. Identyfikator wtyczki i klucze jednostek są zgodne z wcześniejszymi zapisami misji. Host i klienci powinni zaktualizować paczkę przed wspólną sesją.
 
 Uruchom grę ponownie. Dziewiętnaście jednostek jest rejestrowanych w kategorii pojazdów w edytorze misji.
+
+ZMIANY W 1.0.2
+• Cztery boczne silniki startowe SA-5 mają wklęsłe wyloty we wszystkich trzech LOD-ach. Podporę i sworzeń prowadnicy obniżono do poziomu obrotowej obudowy.
+• Podstawa S-300P kończy się równo z tyłem paki MSV. Zawias przechodzi przez dolną ramę. Tuby, pokrywy i punkty wylotu poruszają się razem z ramą.
+• Wyrzutnia MIM-23 Hawk korzysta z tego samego mocowania na pace HLT co HPIR, PAR i CWAR. Podłużnice zabudowy spoczywają na powierzchni paki za kabiną.
 
 ZMIANY W 1.0.1
 • Host kończy lot każdego z sześciu rodzajów pocisków moda po potwierdzonym chybieniu. Gra obsługuje efekt autodestrukcji i jego synchronizację. Chwilowe błędy wskazania przy starcie nie wystarczają do wywołania tego efektu.

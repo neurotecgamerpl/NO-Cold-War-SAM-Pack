@@ -16,7 +16,7 @@ using Object=UnityEngine.Object;
 namespace S75Pack {
 [BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
 public sealed class Plugin:BaseUnityPlugin {
-    internal const string Release="1.0.1";
+    internal const string Release="1.0.2";
     internal static ManualLogSource Log;
     private void OnDestroy(){Salvos.Clear();}
     private void Awake(){
@@ -180,10 +180,10 @@ internal static partial class Registration {
         w.enabled=true;turret.enabled=true;
         var baseModel=MeshLibrary.Place(t,gammon?"G_Base":"L_Base",Vector3.up*floor);
         var yaw=MeshLibrary.Place(baseModel,gammon?"G_Yaw":"L_Yaw",Vector3.up*(gammon?.88f:.70f));
-        var pivot=gammon?new Vector3(0,1.72f,-.64f):new Vector3(0,1.18f,-.99f);
+        var pivot=gammon?new Vector3(0,.77f,-1.40f):new Vector3(0,1.18f,-.99f);
         var pitch=MeshLibrary.Node(yaw,"Rail elevation",pivot);pitch.localRotation=Quaternion.Euler(-32,0,0);
-        MeshLibrary.Place(pitch,gammon?"G_Rail":"L_Rail",Vector3.forward*(gammon?1.40f:1.82f));
-        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.34f,4.02f):new Vector3(0,.96f,4.61f));
+        MeshLibrary.Place(pitch,gammon?"G_Rail":"L_Rail",Vector3.forward*(gammon?2.40f:1.82f));
+        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.34f,5.02f):new Vector3(0,.96f,4.61f));
         if(gammon)GammonArt.Round(shell);
         else{MeshLibrary.Place(shell,"RoundBody",Vector3.zero);MeshLibrary.Place(shell,"RoundBooster",Vector3.zero);}
         var muzzle=MeshLibrary.Node(pitch,"Spawn",shell.localPosition);
@@ -235,7 +235,7 @@ internal static partial class Registration {
         if(kind==Kind.MPQ53){
             PatriotRadar(s,t,ground,d);
         }else if(IsHawkRadar(kind)){
-            HawkRadar(s,t,ground,d);
+            HawkRadar(s,ground,d);
         }else if(newRadar){
             S300RadarModel(s,t,ground,d.length);
             var settings=radar.RadarParameters;

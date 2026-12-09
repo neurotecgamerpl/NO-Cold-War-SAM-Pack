@@ -49,34 +49,11 @@ internal static partial class Registration {
         }
     }
 
-    // The local bed height varies with the stock HLT variant. Ignore cargo and
-    // chassis-wide combined meshes when looking for its flat mounting surface.
-    private static Vector3 HawkMount(GroundVehicle vehicle,float ground,float length){
-        Transform root=vehicle.transform;
-        var mount=DeckMount(ground,length);
-        float bestArea=0f;
-        foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
-            if(!filter.sharedMesh)continue;
-            string name=(filter.name+" "+filter.sharedMesh.name).ToLowerInvariant();
-            if(!name.Contains("bed") && !name.Contains("deck"))continue;
-            var bounds=filter.sharedMesh.bounds;
-            var local=root.worldToLocalMatrix*filter.transform.localToWorldMatrix;
-            var bed=new Bounds(local.MultiplyPoint3x4(bounds.center),Vector3.zero);
-            for(int i=0;i<8;i++){
-                var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
-                bed.Encapsulate(local.MultiplyPoint3x4(corner));
-            }
-            float area=bed.size.x*bed.size.z;
-            if(bed.size.x<1.6f || bed.size.z<3f || bed.size.y>1.0f || bed.max.y<ground+1f || bed.max.y>ground+2.6f || area<=bestArea)continue;
-            mount=new Vector3(bed.center.x,bed.max.y,bed.center.z);bestArea=area;
-        }
-        return mount;
-    }
-
     // Seat the upfit on the rear cargo floor. Cloned templates are inactive, so
     // scene raycasts cannot see their colliders. Sample the visible stock mesh instead.
     private static Vector3 RearHltMount(GroundVehicle vehicle,float ground,float length){
-        var mount=HawkMount(vehicle,ground,length);
+        var bed=CargoBedBounds(vehicle,ground);
+        var mount=bed.HasValue?new Vector3(bed.Value.center.x,bed.Value.max.y,bed.Value.center.z):DeckMount(ground,length);
         mount.z-=1.05f;
         float floor=float.NegativeInfinity;
         foreach(var filter in vehicle.GetComponentsInChildren<MeshFilter>(true)){
@@ -105,8 +82,13 @@ internal static partial class Registration {
         return mount;
     }
 
-    private static void HawkRadar(BatteryUnit s,Transform root,float ground,VehicleDefinition d){
-        var deck=MeshLibrary.Place(root,"HK_Deck",RearHltMount(s.unit,ground,d.length)+Vector3.up*.05f);
+    private static Transform PlaceHawkDeck(GroundVehicle vehicle,float ground,float length){
+        // The two HK_Deck skids extend 5 cm below its origin.
+        return MeshLibrary.Place(vehicle.transform,"HK_Deck",RearHltMount(vehicle,ground,length)+Vector3.up*.05f);
+    }
+
+    private static void HawkRadar(BatteryUnit s,float ground,VehicleDefinition d){
+        var deck=PlaceHawkDeck(s.unit,ground,d.length);
         var cabin=MeshLibrary.Place(deck,"HK_Cabin",Vector3.up*.23f);
         string array=s.kind==Kind.HPIR?"HK_HPIR_Yaw":s.kind==Kind.PAR?"HK_PAR":"HK_CWAR";
         s.yaw=MeshLibrary.Place(cabin,array,new Vector3(0,1.27f,-.13f));
@@ -130,7 +112,7 @@ internal static partial class Registration {
         info.description="Hawk game missile";info.weaponPrefab=round.unitPrefab;info.maxSpeed=GameFlight.HawkSpeed(0);
         var req=info.targetRequirements;req.minRange=Rules.Minimum(Kind.Hawk);req.maxRange=Rules.HawkShotRange;req.lineOfSight=false;
         info.targetRequirements=req;
-        var deck=MeshLibrary.Place(v.transform,"HK_Deck",HawkMount(v,Ground(v),d.length));
+        var deck=PlaceHawkDeck(v,Ground(v),d.length);
         var b=v.gameObject.AddComponent<BatteryUnit>();b.kind=Kind.Hawk;b.unit=v;
         b.yaw=MeshLibrary.Place(deck,"HK_Turntable",Vector3.up*.24f);
         b.pitch=MeshLibrary.Place(b.yaw,"HK_Rails",Vector3.up*.90f);b.pitch.localRotation=Quaternion.Euler(-32f,0,0);

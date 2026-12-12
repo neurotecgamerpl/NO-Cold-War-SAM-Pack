@@ -64,8 +64,4 @@ The original asset tools used Python with NumPy 2.3.5, SciPy 1.17.0 and Pillow 1
 
 ## Player guides
 
-The [six English mission-editor sheets](docs/Guides_EN) show the unit names and in-game setup for each system. The [Polish guide](docs/Instrukcja_PL.txt) covers installation, version history and troubleshooting.
-
-## Publishing a GitHub release
-
-Commit the extracted repository contents with this README in the repository root. In **Releases**, create the tag `v1.0.3` on that commit. Attach the installable `Cold_War_SAM_Pack_1.0.3.zip` as a release asset. GitHub generates the source archives from the tagged commit.
+The [six English mission-editor sheets](docs/Guides_EN) show the unit names and in-game setup for each system.

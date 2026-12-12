@@ -16,7 +16,7 @@ using Object=UnityEngine.Object;
 namespace S75Pack {
 [BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
 public sealed class Plugin:BaseUnityPlugin {
-    internal const string Release="1.0.2";
+    internal const string Release="1.0.3";
     internal static ManualLogSource Log;
     private void OnDestroy(){Salvos.Clear();}
     private void Awake(){
@@ -75,7 +75,7 @@ internal static partial class Registration {
             var p12=Copy(chassis,"P12","P-12 (MSV)",holder,taken,staged);
             var p15=Copy(chassis,"P15","P-15 (MSV)",holder,taken,staged);
             ConfigureLauncher(emplace,round,stockRound);
-            RoundSetup.Configure(round.unitPrefab.GetComponent<Missile>(),__instance,holder.transform);
+            RoundSetup.Configure(round,__instance);
             ConfigureRadar(snr,radar,Kind.Director);
             ConfigureRadar(p12,radar,Kind.P12);ConfigureRadar(p15,radar,Kind.P15);
             foreach(var d in new[]{emplace,snr,p12,p15})BatteryWrecks.Configure(d,__instance,holder.transform);
@@ -103,7 +103,7 @@ internal static partial class Registration {
             var p35=Copy(radar,"P35","P-35",group,taken,staged);
             var prv=Copy(radar,"PRV17","PRV-17",group,taken,staged);
             ConfigureLauncher(gammon,round,stockRound,true);
-            RoundSetup.Configure(round.unitPrefab.GetComponent<Missile>(),catalog,group.transform,true);
+            RoundSetup.Configure(round,catalog,true);
             ConfigureRadar(square,radar,Kind.SquarePair);
             ConfigureRadar(p35,radar,Kind.P35);
             ConfigureRadar(prv,radar,Kind.PRV17);
@@ -183,7 +183,7 @@ internal static partial class Registration {
         var pivot=gammon?new Vector3(0,.77f,-1.40f):new Vector3(0,1.18f,-.99f);
         var pitch=MeshLibrary.Node(yaw,"Rail elevation",pivot);pitch.localRotation=Quaternion.Euler(-32,0,0);
         MeshLibrary.Place(pitch,gammon?"G_Rail":"L_Rail",Vector3.forward*(gammon?2.40f:1.82f));
-        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.34f,5.02f):new Vector3(0,.96f,4.61f));
+        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.421f,5.02f):new Vector3(0,.889f,4.61f));
         if(gammon)GammonArt.Round(shell);
         else{MeshLibrary.Place(shell,"RoundBody",Vector3.zero);MeshLibrary.Place(shell,"RoundBooster",Vector3.zero);}
         var muzzle=MeshLibrary.Node(pitch,"Spawn",shell.localPosition);
@@ -199,7 +199,7 @@ internal static partial class Registration {
         }
         var seeker=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
         if(seeker)Member.Set(seeker,"triggerMissileWarning",true);
-        round.code=d.code;round.description="Game projectile for "+d.unitName+".";round.length=gammon?11.06f:10.52f;
+        round.code=d.code;round.description="Game projectile for "+d.unitName+".";
         Member.Set(round.unitPrefab.GetComponent<Missile>(),"info",info);
         round.unitPrefab.AddComponent<GameFlight>();
         round.unitPrefab.AddComponent<ShotLifetime>();

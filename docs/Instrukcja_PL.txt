@@ -1,4 +1,4 @@
-Cold War SAM Pack 1.0.2 • Nuclear Option
+Cold War SAM Pack 1.0.3 • Nuclear Option
 
 INSTALACJA
 Wymagany jest BepInEx 5 x64. Zamknij grę i skopiuj katalog BepInEx z archiwum do głównego folderu Nuclear Option. Ścieżka po rozpakowaniu
@@ -7,6 +7,20 @@ Nuclear Option/BepInEx/plugins/S75GroundBattery/S75GroundBattery.dll
 Przy aktualizacji ze starszej wersji S-75 Ground Battery nadpisz poprzedni plik DLL w tym samym katalogu. BepInEx wyświetli nazwę Cold War SAM Pack. Identyfikator wtyczki i klucze jednostek są zgodne z wcześniejszymi zapisami misji. Host i klienci powinni zaktualizować paczkę przed wspólną sesją.
 
 Uruchom grę ponownie. Dziewiętnaście jednostek jest rejestrowanych w kategorii pojazdów w edytorze misji.
+
+ZMIANY W 1.0.3
+Wymiary dotyczą modeli gry. Średnica korpusu pomija skrzydła, lotki i boczne boostery. Gra pokazuje masę startową w encyklopedii i odejmuje paliwo podczas lotu.
+
+Pocisk        Długość    Średnica korpusu     Masa startowa     Masa pusta    Głowica w grze
+S-75          11,2 m     0,65 / 0,50 m        2250 kg           630 kg        200 kg TNT
+SA-5          10,8 m     0,86 m               7100 kg           1600 kg       800 kg TNT
+5V55K         7,2 m      0,50 m               1500 kg           575 kg        130 kg TNT
+MIM-23        5,05 m     0,37 m               635 kg            343 kg        75 kg TNT
+PAC-1         5,8 m      0,41 m               914 kg            400 kg        90 kg TNT
+PAC-2         5,8 m      0,41 m               914 kg            400 kg        90 kg TNT
+
+W S-75 pierwszy stopień odpowiada za łączny spadek masy o 1000 kg. Po jego odrzuceniu drugi stopień waży 1250 kg, a po wypaleniu 630 kg. SA-5 zachowuje proporcje podziału paliwa między fazami z bazowego pocisku gry. S-75 korzysta z efektów PAB-250, SA-5 z GPO-2P Auger.
+Rozpiętość MIM-23 wynosi 1,21 m, a obu Patriotów 0,92 m. Pozostałe lotki dopasowano do zdjęć. Wydłużono kontenery S-300P i obu Patriotów oraz dopasowano punkty osadzenia pocisków i pokrywy.
 
 ZMIANY W 1.0.2
 • Cztery boczne silniki startowe SA-5 mają wklęsłe wyloty we wszystkich trzech LOD-ach. Podporę i sworzeń prowadnicy obniżono do poziomu obrotowej obudowy.
@@ -35,7 +49,7 @@ ZMIANY W 1.8.2
 • W folderze Guides_EN jest sześć angielskich plansz edytora. Pokazują modele, warianty zestawów, kąty oraz limity startu zapisane w modzie. Na planszach podwozia ciężarówek przedstawiono ilustracyjnie.
 
 ZMIANY W 1.8.1
-• PAC-1 i PAC-2 korzystają z pocisku bazowego SARH z Nuclear Option. Oba warianty mogą wybierać wrogie pociski wykryte przez MPQ-53. Masa startowa PAC-1 wynosi 914 kg, PAC-2 — 900 kg. Te wartości dotyczą także fizyki gry i odczytu w encyklopedii.
+• PAC-1 i PAC-2 korzystają z pocisku bazowego SARH z Nuclear Option. Oba warianty mogą wybierać wrogie pociski wykryte przez MPQ-53. Oba warianty w wersji 1.0.3 ważą przy starcie 914 kg. Te wartości dotyczą także fizyki gry i odczytu w encyklopedii.
 • Gdy ikona pocisku jeszcze nie pojawiła się na mapie, lewa lista zagrożeń wyświetla sam typ, np. „Missile [SARH]”. Kiedy ikona się pojawi, wraca zwykły wiersz gry z dystansem. Dla PAC-2 nadal obowiązuje próg alarmu 30 km.
 • Poprawiono start, gdy punkt utworzenia pocisku znajdował się wewnątrz bryły kolizyjnej własnego pojazdu. Mod zachowuje początkowy impuls z gry. Chwilowy brak identyfikatora celu na początku lotu Patriota nie usuwa już od razu jego przydziału. Jeżeli wybuch nastąpi w pierwszych trzech sekundach lotu, host zapisuje w BepInEx/LogOutput.log wpis „Early detonation” z nazwą pocisku i ścieżką wywołania w grze.
 
@@ -128,7 +142,7 @@ Brak sprawnego 5N62                              start zablokowany
 
 Czasy są ustawieniami balansu moda. Liczą się od pierwszego wykrycia przez 5N62, a potwierdzenie następuje przy kolejnym skanie po upływie podanego czasu. Zasięg jest górnym limitem. Widoczność celu i wynik wykrywania ustala gra. W trybie dalekiego zasięgu kontakt pochodzi z P-35 lub sojuszniczego radaru obserwacji z gry. Bez zewnętrznego radaru 5N62 może samodzielnie pozyskiwać bliskie kontakty. Po utracie samego PRV-17 dotychczasowe kontakty mogą być dalej śledzone.
 
-Pocisk SA-5 ma w grze limit Mach 5. Cztery boostery pracują przez pierwsze 6 s i odpadają. Następnie silnik główny pracuje przez 150 s. Limit manewru zmienia się liniowo z 3 G na poziomie morza do 1 G na 30 000 m n.p.m. Powyżej tej wysokości pozostaje 1 G. SA-5 pobiera siłę i efekty wybuchu Demolition Bomb z katalogu gry.
+Pocisk SA-5 ma w grze limit Mach 5. Cztery boostery pracują przez pierwsze 6 s i odpadają. Następnie silnik główny pracuje przez 150 s. Limit manewru zmienia się liniowo z 3 G na poziomie morza do 1 G na 30 000 m n.p.m. Powyżej tej wysokości pozostaje 1 G. SA-5 ma w grze równoważnik 800 kg TNT i efekty GPO-2P Auger.
 
 ZASADY S-75 W MISJI
 • Widoczność celu sprawdza SNR-75. Sama wyrzutnia i radar wspierający mogą mieć zasłonięty widok na ten sam cel. W kabinie namierzonego samolotu ostrzeżenie o pocisku włącza się w chwili przypisania go do samolotu przy starcie.
@@ -142,7 +156,7 @@ ZASADY S-75 W MISJI
 
 POCISKI I PRZYDZIAŁ CELÓW
 • Przydział celów działa wspólnie dla wszystkich S-75 tej samej strony. Wyrzutnia rezerwuje cel do chwili, gdy gra potwierdzi chybienie, pocisk zostanie zniszczony lub straci przydzielony cel. Pozostałe wyrzutnie mogą w tym czasie strzelać do innych celów. Po chybieniu pierwszeństwo ma inna gotowa wyrzutnia, która śledzi ten sam cel i spełnia warunki strzału.
-• Głowica ma w grze równoważnik 300 kg TNT. Wielkość efektu wizualnego jest dobierana na podstawie efektów PAB-250 i GPO-500 w zainstalowanej wersji gry. Efekty powietrzne, naziemne i wodne są dobierane osobno.
+• Głowica S-75 ma w grze równoważnik 200 kg TNT i używa efektów PAB-250.
 • Szerszy tylny człon odpada po 6 s i opada jako osobny obiekt wizualny. Drugi człon ma 3 s dodatkowego przyspieszenia i 19 s podtrzymania. Przyrost prędkości w grze jest największy w pierwszym członie. Po separacji przyrost maleje, a podczas podtrzymania jest najłagodniejszy. Po 28 s ustaje emisja nowego dymu.
 • Prędkość maksymalna wynosi Mach 5,1 według lokalnej prędkości dźwięku w grze. Limit manewru maleje liniowo z 7,5 G na poziomie morza do 4,75 G na 10 km i 2 G na 20 km. Wyżej pozostaje na poziomie 2 G. Te wysokości są liczone nad poziomem morza.
 • Każdy pocisk losuje własne przesunięcie punktu namierzania w promieniu 30 m. Przesunięcie utrzymuje się przez cały lot. Nadal możliwe jest trafienie lub zadziałanie zapalnika zbliżeniowego.
@@ -161,7 +175,7 @@ WYGLĄD JEDNOSTEK I EFEKTY
 SPRAWDZENIE W EDYTORZE
 Ustaw dwie przyjazne wyrzutnie po obu stronach SNR-75, około 150 m od stacji. Dodaj P-12 w odległości 1 km od stacji i ciężarówkę z amunicją 200 m od obu wyrzutni. Ustaw jeden wrogi samolot około 15 km od baterii na wysokości 3000 m. Przy pierwszym odpaleniu tylko jedna szyna powinna zostać opróżniona. Jeśli rakieta chybi, kolejny pocisk może wystrzelić druga wyrzutnia. Po dodaniu drugiego celu obie wyrzutnie mogą prowadzić ogień jednocześnie do różnych samolotów.
 
-W razie braku jednostek w edytorze sprawdź BepInEx/LogOutput.log i wyszukaj „S-75”. Wyszukaj również „Registered SA-5 Gammon”. Rejestrację S-300P potwierdza wpis „Registered S-300P”. Wpis „Registered MIM-23 Hawk” podaje także wybrane podwozie HLT. Nazwa źródła efektu pojawia się obok „SA-5 game explosion”.
+W razie braku jednostek w edytorze sprawdź BepInEx/LogOutput.log i wyszukaj „S-75”. Wyszukaj również „Registered SA-5 Gammon”. Rejestrację S-300P potwierdza wpis „Registered S-300P”. Wpis „Registered MIM-23 Hawk” podaje także wybrane podwozie HLT. Jeżeli gra nie udostępni oczekiwanego efektu, w dzienniku pojawi się „Missing stock”. Pocisk zachowa ustawiony równoważnik TNT.
 
 WERYFIKACJA WERSJI
 Kompilację i odwołania do metod sprawdzono względem dostarczonego Assembly-CSharp.dll z Nuclear Option 0.34.6. Testy poza grą obejmują warunki otwarcia ognia, zmianę wyrzutni po chybieniu, przeładowanie, ciągłość próbkowania smugi przy 15–144 kl./s oraz odczyt siatek i tekstury z paczki. Sprawdzono także przypisanie efektu ognia do obu dysz, początkową szerokość smugi i różnice pyłu dla piasku, śniegu i betonu. Dodatkowe testy obejmują profil prędkości i limit G, przesunięcie celu, prześwit usterzenia przy zmianie elewacji, trzy miejsca na cele w sektorze SNR-75, zachowanie anteny w bezruchu oraz nocne zabarwienie smugi. W wydaniu 1.5.0 dodatkowe testy poza grą objęły cztery zestawy radarów SA-5, odcięcie wyrzutni po utracie 5N62, wspólną rezerwację celu, dwie fazy silnika, wybuch z katalogu, geometrię wyrzutni oraz natychmiastowe i jednokrotne zgłoszenie ostrzeżenia S-75. W wydaniu 1.5.2 sprawdzono również ustawienie pocisku na szynie w 71 położeniach, ruch anten PRV-17 i 5N62, zmianę kierunku startu, utratę kontaktu oraz spowolnienie SA-5 po odrzuceniu boosterów. Test funkcji sygnału z biblioteki gry objął oba progi zasięgu dla RCS 1 m². Osobny test odwzorował rejestrację, wygląd i przekazanie pozy wraku dla każdego typu jednostki. W wersji 1.6.0 sprawdzono geometrię po cofnięciu SA-5, oba krańce ruchu PRV-17, cztery konfiguracje radarów S-300P, ruch Clam Shell, progi zasięgu i parametry 5V55K. W wersji 1.6.1 sprawdzono wysokość 76N6, ruch panelu 5N63S nad zabudową, dopuszczanie pocisków gry jako celów, przydział czterech różnych kontaktów w jednym sektorze, blokadę piątego kontaktu, kolejność wyskoku i zapłonu oraz stan czterech pokryw przy strzelaniu i przeładowaniu. W wydaniu 1.7.0 sprawdzono prześwit anteny Clam Shell przy obrocie i pochyleniu, odstęp między dwiema S-300P, ruch PRV-17, przydział jednego pocisku do HPIR i działanie drugiej baterii. W wersji 1.7.1 testy objęły pojedyncze i powtórzone zgłoszenia o starcie dla trzech typów pocisków przy 10 m, 50 km i 250 km, ustawienie ciągu MIM-23 oraz odczyt trzech siatek dla każdej z 46 części. Sprawdzono indeksy trójkątów, kierunki normalnych, szwy UV na cylindrach, obustronne cieniowanie ażurowych anten i przypisanie rendererów LOD w modelach jednostek i wraków. W wersji 1.8.0 sprawdzono poza grą próg ostrzeżenia PAC-2, start wewnątrz progu, opóźnioną dostępność samolotu, pozostałe pociski paczki i osobne zachowanie jednostek spoza moda. Sprawdzono także granice sektorów, limity kontaktów, łączenie grup, odstęp między zmianami ustawienia anteny, parametry obu wariantów i wszystkie trzy poziomy szczegółowości 54 części graficznych. W wydaniu 1.8.1 dodatkowe testy poza grą objęły progi odległości, przydział sektorów i miejsca rezerwowego, kontakt z pociskiem, rejestrację obiektu przed alarmem, etykietę HUD bez ikony i punkt startu wewnątrz nakładających się brył pojazdu. Wygląd w silniku gry, działanie w multiplayerze i zgodność z 0.35.2 wymagają próby w grze.

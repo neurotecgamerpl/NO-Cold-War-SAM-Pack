@@ -38,7 +38,7 @@ internal static partial class Registration {
             var trucks=new[]{truck,hpir,par,cwar};
             foreach(var d in trucks)PrepareHlt(d);
             HawkTruck(truck,launcher,round,stockRound);
-            RoundSetup.Configure(round.unitPrefab.GetComponent<Missile>(),catalog,group.transform,hawk:true);
+            RoundSetup.Configure(round,catalog,hawk:true);
             ConfigureRadar(hpir,radar,Kind.HPIR);ConfigureRadar(par,radar,Kind.PAR);ConfigureRadar(cwar,radar,Kind.CWAR);
             foreach(var d in trucks)BatteryWrecks.Configure(d,catalog,group.transform);
             catalog.missiles.Add(round);catalog.vehicles.AddRange(trucks);
@@ -118,7 +118,7 @@ internal static partial class Registration {
         b.pitch=MeshLibrary.Place(b.yaw,"HK_Rails",Vector3.up*.90f);b.pitch.localRotation=Quaternion.Euler(-32f,0,0);
         var load=MeshLibrary.Node(b.pitch,"Loaded Hawks",Vector3.zero);b.visibleRound=load.gameObject;
         var cells=new Transform[3];var models=new Transform[cells.Length];
-        var seats=new[]{new Vector3(-.84f,.59f,0),new Vector3(.84f,.59f,0),new Vector3(0,1.28f,0)};
+        var seats=new[]{new Vector3(-.84f,.609f,0),new Vector3(.84f,.609f,0),new Vector3(0,1.299f,0)};
         for(int i=0;i<cells.Length;i++){
             cells[i]=MeshLibrary.Node(b.pitch,"Rail "+(i+1),seats[i]);
             models[i]=MeshLibrary.Place(load,"HK_Round",seats[i]);
@@ -130,12 +130,12 @@ internal static partial class Registration {
         d.mapIcon=donor.mapIcon;d.friendlyIcon=donor.friendlyIcon;d.hostileIcon=donor.hostileIcon;d.value=donor.value;
         d.height=5.1f;d.description="Three-rail HLT launcher. Requires a friendly AN/MPQ-46 HPIR.";
         HideOriginal(round.unitPrefab.transform);MeshLibrary.Place(round.unitPrefab.transform,"HK_Round",Vector3.zero);
-        round.code="MIM-23";round.length=5.09f;round.description=info.description;
+        round.code="MIM-23";round.description=info.description;
         var missile=round.unitPrefab.GetComponent<Missile>();Member.Set(missile,"info",info);
         Member.Set(missile,"gLimit",15f);
         Member.Set(round.unitPrefab.GetComponentInChildren<SARHSeeker>(true),"triggerMissileWarning",true);
         var exhaust=round.unitPrefab.AddComponent<FlightSmoke>();exhaust.singleStage=true;
-        exhaust.ignitionDelay=0f;exhaust.singleBurn=RoundSetup.HawkSeconds;exhaust.singleTail=2.53f;
+        exhaust.ignitionDelay=0f;exhaust.singleBurn=RoundSetup.HawkSeconds;exhaust.singleTail=RoundSetup.HawkTail;
         round.unitPrefab.AddComponent<GameFlight>();round.unitPrefab.AddComponent<ShotLifetime>();
         round.unitPrefab.AddComponent<PilotWarningDelivery>();
     }

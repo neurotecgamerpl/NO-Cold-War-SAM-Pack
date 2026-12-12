@@ -119,7 +119,7 @@ public sealed class LaunchCloud:MonoBehaviour {
 }
 public sealed class FlightSmoke:MonoBehaviour {
     public bool singleStage;
-    public float ignitionDelay=RoundSetup.TubePopSeconds,singleBurn=RoundSetup.FiveSeconds,singleTail=3.1f;
+    public float ignitionDelay=RoundSetup.TubePopSeconds,singleBurn=RoundSetup.FiveSeconds,singleTail=RoundSetup.FiveTail;
     public Transform booster;
     public Transform[] pods;
     private bool Gammon {get{return pods!=null && pods.Length==4;}}
@@ -185,7 +185,7 @@ public sealed class FlightSmoke:MonoBehaviour {
         var outward=pod.up;
         var debris=new GameObject("SA-5 detached booster");
         debris.transform.SetParent(Datum.origin,false);
-        debris.transform.SetPositionAndRotation(pod.TransformPoint(0,.595f,-3.65f),pod.rotation);
+        debris.transform.SetPositionAndRotation(pod.TransformPoint(0,RoundSetup.PodOffset,-3.65f*RoundSetup.GammonAxial),pod.rotation);
         pod.SetParent(debris.transform,true);
         var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.drag=.24f;
         rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)+outward*6f-transform.forward*8f;
@@ -195,7 +195,7 @@ public sealed class FlightSmoke:MonoBehaviour {
         if(!booster)return;
         var debris=new GameObject("S75 spent booster");
         debris.transform.SetParent(Datum.origin,false);
-        debris.transform.SetPositionAndRotation(transform.TransformPoint(0,0,-3.93f),transform.rotation);
+        debris.transform.SetPositionAndRotation(transform.TransformPoint(0,0,-3.93f*RoundSetup.S75Axial),transform.rotation);
         booster.SetParent(debris.transform,true);booster=null;
         var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.drag=.24f;rb.angularDrag=.18f;
         rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)-transform.forward*9f;

@@ -6,7 +6,7 @@ internal static class MotorFlame {
     private static Material glow;
     // The native Motor plays and stops its own particle system. Each phase has a separate instance.
     internal static ParticleSystem Create(Transform round,int phase){
-        return CreateAt(round,phase,Vector3.back*(phase==0?5.34f:2.865f));
+        return CreateAt(round,phase,Vector3.back*((phase==0?5.34f:2.865f)*RoundSetup.S75Axial));
     }
     internal static ParticleSystem CreateAt(Transform round,int phase,Vector3 position){
         if(!glow){

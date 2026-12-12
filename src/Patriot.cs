@@ -24,8 +24,8 @@ internal static partial class Registration {
             foreach(var truck in trucks)PrepareHlt(truck);
             PatriotTruck(first,launcher,stockRound,one,false);
             PatriotTruck(second,launcher,stockRound,two,true);
-            RoundSetup.Configure(one.unitPrefab.GetComponent<Missile>(),catalog,group.transform,pac:1);
-            RoundSetup.Configure(two.unitPrefab.GetComponent<Missile>(),catalog,group.transform,pac:2);
+            RoundSetup.Configure(one,catalog,pac:1);
+            RoundSetup.Configure(two,catalog,pac:2);
             ConfigureRadar(array,radar,Kind.MPQ53);
             foreach(var truck in trucks)BatteryWrecks.Configure(truck,catalog,group.transform);
             catalog.missiles.AddRange(new[]{one,two});catalog.vehicles.AddRange(trucks);
@@ -61,12 +61,6 @@ internal static partial class Registration {
         info.weaponPrefab=round.unitPrefab;info.description=two?"Extended initial climb with stock SARH.":"Patriot game missile.";
         info.maxSpeed=GameFlight.PatriotSpeed(0,two);
         var kind=two?Kind.PAC2:Kind.PAC1;
-        float loadedMass=two?900f:914f;
-        ((UnitDefinition)round).mass=loadedMass;
-        // MissileDefinition has a separate nullable cache used by the encyclopedia.
-        Member.Set(round,"mass",null);
-        Member.Set(round.unitPrefab.GetComponent<Missile>(),"mass",loadedMass);
-        info.massPerRound=loadedMass;
         var roles=info.effectiveness;roles.antiMissile=Mathf.Max(1f,roles.antiMissile);info.effectiveness=roles;
         var req=info.targetRequirements;
         req.maxSpeed=float.MaxValue;req.minValue=0f;req.minRange=Rules.Minimum(kind);req.maxRange=two?Rules.Pac2Range:Rules.Pac1Range;req.lineOfSight=false;info.targetRequirements=req;
@@ -79,8 +73,8 @@ internal static partial class Registration {
         MeshLibrary.Place(b.pitch,"PT_Rack",rackOffset);
         var cells=new List<Transform>();var lids=new List<Transform>();
         foreach(float height in new[]{.16f,1.12f})foreach(float x in new[]{-.53f,.53f}){
-            cells.Add(MeshLibrary.Node(b.pitch,"Patriot cell "+(cells.Count+1),rackOffset+new Vector3(x,height,.67f)));
-            lids.Add(MeshLibrary.Place(b.pitch,"PT_Lid",rackOffset+new Vector3(x,height,3.30f)));
+            cells.Add(MeshLibrary.Node(b.pitch,"Patriot cell "+(cells.Count+1),rackOffset+new Vector3(x,height,.704f)));
+            lids.Add(MeshLibrary.Place(b.pitch,"PT_Lid",rackOffset+new Vector3(x,height,3.70f)));
         }
         b.muzzle=cells[0];FitMobileStation(b,weapon,turret,info,round,cells.ToArray(),Member.Get<Vector3>(weapon,"ejectionVelocity"));
         var display=vehicle.gameObject.AddComponent<TubeMouths>();display.station=b;display.lids=lids.ToArray();
@@ -88,14 +82,14 @@ internal static partial class Registration {
         d.mapIcon=donor.mapIcon;d.friendlyIcon=donor.friendlyIcon;d.hostileIcon=donor.hostileIcon;d.value=donor.value;
         d.height=6.9f;d.description=label+" on an HLT. Requires a friendly AN/MPQ-53.";
         HideOriginal(round.unitPrefab.transform);MeshLibrary.Place(round.unitPrefab.transform,"PT_Round",Vector3.zero);
-        round.code=label;round.length=5.40f;round.description=info.description;
+        round.code=label;round.description=info.description;
         Member.Set(round.unitPrefab.GetComponent<Missile>(),"info",info);
         var native=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
         // During its built-in delay, the stock seeker holds the initial launch direction.
         if(two)Member.Set(native,"guidanceDelay",Mathf.Max(8f,Member.Get<float>(native,"guidanceDelay")));
         Member.Set(native,"triggerMissileWarning",true);
         var exhaust=round.unitPrefab.AddComponent<FlightSmoke>();exhaust.singleStage=true;exhaust.ignitionDelay=0;
-        exhaust.singleBurn=12f;exhaust.singleTail=2.73f;
+        exhaust.singleBurn=12f;exhaust.singleTail=RoundSetup.PatriotTail;
         round.unitPrefab.AddComponent<GameFlight>();round.unitPrefab.AddComponent<ShotLifetime>();
         round.unitPrefab.AddComponent<PilotWarningDelivery>();
     }

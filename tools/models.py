@@ -281,7 +281,7 @@ for booster in (True,False):
     group('RoundBooster' if booster else 'RoundBody')
     split=next(i for i,row in enumerate(stations) if row[0]==-2.50)
     paints=[6 if i in (0,5) else 5 for i in range(len(stations)-1)]
-    if booster:revolved_body(stations[:split+1],paints[:split])
+    if booster:revolved_body(stations[:split-1]+[(-2.66,.395),(-2.50,.25/.65)],paints[:split])
     else:revolved_body(stations[split:],paints[split:])
     for z,r in [(-4.83,.498),(-3.56,.471),(-2.5,.345),(.34,.345),(2.7,.333)]:
         if (z<-2.50)==booster:tube(6,(0,0,z-.032),(0,0,z+.032),r+.004,n=32)
@@ -302,6 +302,7 @@ for booster in (True,False):
         (-.78,.305,1.01,1.33,.01,-.98),
         (3.45,.24,.425,3.98,3.57,3.38)]
     for base,r,tip,z1,z2,z3 in profiles:
+        tip *= (11.2/10.52)/(.65 if booster else .25/.34)
         for i in range(4):
             a=pi*.25+i*pi/2
             section=[(r,base),(r,z1),(tip,z2),(tip,z3)]
@@ -779,8 +780,8 @@ for side in (-1,1):
     box(1,side*1.002,.28,-.04,.15,.29,4.63,.045)
     side_prism(0,side*1.03,.22,[(-2.38,.19),(-2.35,.49),(-2.28,.65),(-2.15,.66),(-1.85,.32),(-1.81,.19)])
     tube(2,(side*.90,.53,-2.22),(side*1.15,.53,-2.22),.115,n=20)
-    cabinet(side*1.038,.59,1.67,.23,.70,1.17)
-    box(1,side*1.036,.96,1.67,.24,.06,1.25)
+    cabinet(side*1.038,.48,1.67,.23,.48,1.17)
+    box(1,side*1.036,.75,1.67,.24,.06,1.25)
 group('PS_Tubes')
 # Open shells with separate end covers so a launched round emerges through the opening.
 def hollow_collar(x,y,z0,z1,r,bore,mat):
@@ -794,18 +795,19 @@ def hollow_collar(x,y,z0,z1,r,bore,mat):
         for lower,upper,sign in ((lo,hi,1),(inner0,inner1,-1)):
             face(mat,lower+upper[::-1],sign*(na+nb),sign*np.array([na,nb,nb,na]),uv)
         face(mat,lo+inner0[::-1],(0,0,-1));face(mat,hi+inner1[::-1],(0,0,1))
-for x in (-.43,.43):
-    for y in (.05,.93):
-        hollow_collar(x,y,-.13,4.69,.402,.36,0)
-        tube(2,(x,y,-.14),(x,y,-.12),.396,n=32)
-        for z in (-.09,.32,1.34,2.44,3.54,4.59):
-            hollow_collar(x,y,z-.045,z+.045,.421,.399,1)
+# The rear overhang leaves the frame hinge and truck mounting deck in place.
+for x in (-.55,.55):
+    for y in (.16,1.26):
+        hollow_collar(x,y,-1.24,6.20,.506,.49,0)
+        tube(2,(x,y,-1.25),(x,y,-1.23),.503,n=32)
+        for z in (-1.18,-.43,.86,2.18,3.55,4.87,6.10):
+            hollow_collar(x,y,z-.045,z+.045,.527,.503,1)
         for angle in (30,150,240,300):
             a=angle*pi/180
-            box(2,x+.402*cos(a),y+.402*sin(a),4.59,.055,.049,.15)
+            box(2,x+.507*cos(a),y+.507*sin(a),6.10,.055,.049,.15)
 for z in (.48,2.72):
-    box(1,0,-.39,z,1.75,.081,.22,.034)
-    for side in (-1,1):bar(2,(side*.83,-.35,z),(side*.83,1.01,z),.044)
+    box(1,0,-.39,z,2.17,.085,.22,.034)
+    for side in (-1,1):bar(2,(side*1.082,-.35,z),(side*1.082,1.29,z),.044)
 # The two rails, cross pin and deck bearings share the frame hinge in the transport pose.
 tube(2,(-.95,-.61,.12),(.95,-.61,.12),.085,n=24)
 for side in (-1,1):
@@ -814,8 +816,8 @@ for side in (-1,1):
         box(2,side*.75,-.50,z,.14,.24,.21,.025)
 
 group('PS_Lid')
-tube(2,(0,0,-.01),(0,0,.03),.389,.366,n=28)
-tube(1,(0,0,.026),(0,0,.045),.303,.288,n=28)
+tube(2,(0,0,-.01),(0,0,.03),.503,.476,n=28)
+tube(1,(0,0,.026),(0,0,.045),.400,.375,n=28)
 
 group('FL_Deck')
 box(2,0,.10,0,2.43,.20,4.72,.035)
@@ -982,7 +984,7 @@ for z,r in [(-2.34,.240),(-.075,.239),(1.12,.224),(1.59,.218)]:
 tube(2,(0,0,-2.649),(0,0,-2.624),.153,.179,n=24)
 for k in range(4):
     a=pi*.5*k
-    shape=[(.206,-2.51),(.46,-2.68),(.46,-2.02),(.224,-1.67)]
+    shape=[(.206,-2.51),(.43,-2.68),(.43,-2.02),(.224,-1.67)]
     prism(5,[[(r*cos(a)-t*sin(a),r*sin(a)+t*cos(a),z) for r,z in shape] for t in (-.014,.014)])
 
 
@@ -1009,7 +1011,7 @@ for x,y in [(-.84,.01),(.84,.01),(0,.70)]:
     box(2,x,y+.205,-.13,.14,.05,3.24,.017)
     for z in (-1.25,1.04):
         side_prism(0,x,.32,[(z-.19,y+.13),(z+.18,y+.13),(z+.14,y+.32),(z+.01,y+.41),(z-.13,y+.27)])
-for z in (-1.21,.84):
+for z in (.79,1.35):
     bar(1,(-.84,.02,z),(.84,.02,z),.115)
     for side in (-1,1):bar(0,(side*.84,.03,z),(0,.73,z),.115)
 group('HK_Round')
@@ -1019,7 +1021,7 @@ for z in (-1.82,.73,1.43):tube(1,(0,0,z-.014),(0,0,z+.014),.202 if z<1 else .194
 tube(2,(0,0,-2.53),(0,0,-2.50),.154,n=24)
 for k in range(4):
     angle=pi/4+k*pi/2
-    for polygon in [[(.177,-1.80),(.66,-1.94),(.57,-1.31),(.19,.62)],[(.169,-2.44),(.37,-2.46),(.37,-2.21),(.18,-1.91)]]:
+    for polygon in [[(.177,-1.80),(.605*.201/.185,-1.94),(.57,-1.31),(.19,.62)],[(.169,-2.44),(.37,-2.46),(.37,-2.21),(.18,-1.91)]]:
         prism(0,[[(r*cos(angle)-t*sin(angle),r*sin(angle)+t*cos(angle),z) for r,z in polygon] for t in (-.017,.017)])
 
 group('HK_Cabin')
@@ -1100,22 +1102,22 @@ for x in (-.53,.53):
     for y in (.16,1.12):
         # Four individual square containers with open front mouths and a dark interior.
         for side in (-1,1):
-            box(0,x+side*.481,y,.44,.062,.90,5.68,.016)
-            box(0,x,y+side*.429,.44,.90,.062,5.68,.016)
+            box(0,x+side*.481,y,.64,.062,.90,6.08,.016)
+            box(0,x,y+side*.429,.64,.90,.062,6.08,.016)
         box(2,x,y,-2.36,.91,.85,.07,.045)
-        for z in (-2.30,-1.24,-.05,1.13,2.30,3.21):
+        for z in (-2.30,-1.24,-.05,1.13,2.48,3.61):
             for side in (-1,1):
                 box(1,x+side*.515,y,z,.050,.98,.15,.014)
                 box(1,x,y+side*.466,z,1.04,.061,.15,.015)
                 box(2,x+side*.548,y+.13,z,.042,.20,.105,.015)
         outside=x+(.521 if x>0 else -.521)
-        for z in (-1.79,-.67,.53,1.73,2.75):
+        for z in (-1.79,-.67,.53,1.84,3.10):
             bar(1,(outside,y-.34,z-.36),(outside,y+.34,z+.36),.022)
             bar(1,(outside,y+.34,z-.36),(outside,y-.34,z+.36),.022)
-        for side in (-1,1):bar(2,(x+side*.36,y+.48,2.63),(x+side*.36,y+.48,3.08),.025)
+        for side in (-1,1):bar(2,(x+side*.36,y+.48,3.03),(x+side*.36,y+.48,3.48),.025)
 for side in (-1,1):
-    box(2,side*.76,-.38,.34,.15,.22,6.04,.045)
-for z in (-2.41,.4,3.21):box(1,0,-.31,z,1.94,.09,.16,.03)
+    box(2,side*.76,-.38,.54,.15,.22,6.44,.045)
+for z in (-2.41,.4,3.61):box(1,0,-.31,z,1.94,.09,.16,.03)
 for side in (-1,1):
     tube(1,(side*.68,-.53,-1.04),(side*.84,-.53,-1.04),.135,n=24)
 group('PT_Lid')
@@ -1175,9 +1177,21 @@ revolved_body(profile,[2,0,0,0,5,5,5])
 for z in (-2.39,1.13,1.77):tube(6,(0,0,z-.012),(0,0,z+.012),.224 if z<1.7 else .217,n=28)
 for k in range(4):
     a=pi*.25+k*pi/2
-    fin=[(.19,-2.53),(.47,-2.53),(.47,-2.15),(.20,-1.70)]
+    fin=[(.19,-2.53),(.46*.222/.205,-2.53),(.46*.222/.205,-2.15),(.20,-1.70)]
     prism(0,[[(r*cos(a)-t*sin(a),r*sin(a)+t*cos(a),z) for r,z in fin] for t in (-.017,.017)])
 tube(4,(0,0,-2.73),(0,0,-2.69),.148,n=24)
+
+# Convert the source profiles to Unity metres after tessellation. Fin roots and
+# nozzle positions follow the same transform as the skin at every detail level.
+round_scale={
+    'RoundBooster':(.325/.50,11.2/10.52),
+    'RoundBody':(.25/.34,11.2/10.52),
+    'G_Body':(.43/.375,10.8/11.065),
+    'G_Pod':(.43/.375,10.8/11.065),
+    'PS_Round':(.25/.237,7.2/5.46),
+    'HK_Round':(.185/.201,5.05/5.09),
+    'PT_Round':(.205/.222,5.8/5.40)
+}
 
 # Portable indexed mesh format read by MeshLibrary.cs
 def write(path):
@@ -1188,6 +1202,13 @@ def write(path):
             sections=list(smooth_sections(sub))
             n=name.encode();pack('B',len(n));f.write(n);pack('i',len(sections))
             for mat,verts,indices in sections:
+                if name in round_scale:
+                    radial,axial=round_scale[name]
+                    scale=np.array([radial,radial,axial])
+                    verts[:,:3]*=scale
+                    normals=verts[:,3:6]
+                    normals/=scale
+                    normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-12)
                 pack('iii',mat,len(verts),len(indices))
                 f.write(verts.tobytes());f.write(indices.tobytes())
 

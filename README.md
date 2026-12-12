@@ -4,19 +4,30 @@ A BepInEx mod for Nuclear Option. It adds 19 vehicles and stations to the missio
 
 **AI disclosure.** AI tools assisted with development of the plugin, models, and documentation.
 
-## Install version 1.0.2
+## Install version 1.0.3
 
 1. Install BepInEx 5 x64 in your Nuclear Option game folder.
-2. Download `Cold_War_SAM_Pack_1.0.2.zip` from the GitHub release. Close the game and merge the archive’s `BepInEx` folder into your game folder.
-3. Start the game and open the mission editor. To verify that the plugin loaded, search `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.0.2 loaded.`
+2. Download `Cold_War_SAM_Pack_1.0.3.zip` from the GitHub release. Close the game and merge the archive’s `BepInEx` folder into your game folder.
+3. Start the game and open the mission editor. To verify that the plugin loaded, search `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.0.3 loaded.`
 
 Upgrading from S-75 Ground Battery uses the same plugin path and unit IDs. The host and all clients should use the same release. The pack works without Blueprinter.
 
-## Changes in 1.0.2
+## Changes in 1.0.3
 
-- All four detachable SA-5 boosters have recessed exhausts. The rail support and its pin now sit level with the rotating housing.
-- The S-300P base sits flush with the rear of the MSV bed. The frame carries the tubes and their covers through the deployment animation.
-- The MIM-23 launcher uses the same rear HLT pallet mount as the three Hawk radars.
+The models use metres in Unity. The encyclopedia and the loaded weapon slot use the launch mass. The game reduces the moving projectile’s mass as it consumes fuel. The mod corrects rounding on the final physics step of each motor phase.
+
+| Game projectile | Length (m) | Body diameter (m) | Launch mass (kg) | Dry mass (kg) | Game yield (kg TNT) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| S-75 | 11.2 | 0.65 booster / 0.50 second stage | 2250 | 630 | 200 |
+| SA-5 | 10.8 | 0.86 excluding boosters | 7100 | 1600 | 800 |
+| 5V55K | 7.2 | 0.50 | 1500 | 575 | 130 |
+| MIM-23 | 5.05 | 0.37 | 635 | 343 | 75 |
+| PAC-1 | 5.8 | 0.41 | 914 | 400 | 90 |
+| PAC-2 | 5.8 | 0.41 | 914 | 400 | 90 |
+
+The S-75 loses a combined 1000 kg over the booster phase and retains 1250 kg at the start of its second stage. The SA-5 keeps the base-game donor’s split between phases. The visual effects use the stock PAB-250 and GPO-2P Auger entries respectively. If the installed game lacks a preset, the plugin logs a warning, uses the existing projectile effect and keeps the configured yield.
+
+The Hawk spans 1.21 m across opposing fins. Both Patriots span 0.92 m. The other fin outlines follow the reference images. All four cells on each closed launcher fit the loaded model, including its fins and the end covers.
 
 ## Build from source
 
@@ -41,7 +52,7 @@ python3 tools/build.py --game-dir "/path/to/Nuclear Option"
 
 ## Edit models or paint
 
-The `assets/` directory contains the four production resources for version 1.0.2. You can build the plugin directly from those files. To change the artwork, edit the Python generators in `tools/` and run the relevant command.
+The `assets/` directory contains the four production resources for version 1.0.3. You can build the plugin directly from those files. To change the artwork, edit the Python generators in `tools/` and run the relevant command.
 
 ```sh
 python -m pip install numpy scipy Pillow
@@ -53,4 +64,8 @@ The original asset tools used Python with NumPy 2.3.5, SciPy 1.17.0 and Pillow 1
 
 ## Player guides
 
-The [six English mission-editor sheets](docs/Guides_EN) show the unit names and in-game setup for each system. 
+The [six English mission-editor sheets](docs/Guides_EN) show the unit names and in-game setup for each system. The [Polish guide](docs/Instrukcja_PL.txt) covers installation, version history and troubleshooting.
+
+## Publishing a GitHub release
+
+Commit the extracted repository contents with this README in the repository root. In **Releases**, create the tag `v1.0.3` on that commit. Attach the installable `Cold_War_SAM_Pack_1.0.3.zip` as a release asset. GitHub generates the source archives from the tagged commit.

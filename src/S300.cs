@@ -18,7 +18,7 @@ internal static partial class Registration {
             var clam=Copy(radar,"ClamShell","76N6 Clam Shell",group,taken,staged);
             var tin=Copy(radar,"TinShield","36D6 Tin Shield",group,taken,staged);
             S300Truck(truck,launcher,round,stockRound);
-            RoundSetup.Configure(round.unitPrefab.GetComponent<Missile>(),catalog,group.transform,false,true);
+            RoundSetup.Configure(round,catalog,false,true);
             ConfigureRadar(flap,radar,Kind.FlapLid);
             ConfigureRadar(clam,radar,Kind.ClamShell);
             ConfigureRadar(tin,radar,Kind.TinShield);
@@ -149,9 +149,9 @@ internal static partial class Registration {
         b.pitch.localRotation=Quaternion.Euler(-90,0,0);
         var cells=new List<Transform>();
         var lids=new List<Transform>();
-        foreach(float height in new[]{.05f,.93f})foreach(float x in new[]{-.43f,.43f}){
-            cells.Add(MeshLibrary.Node(rack,"Cell "+(cells.Count+1),new Vector3(x,height,2.59f)));
-            lids.Add(MeshLibrary.Place(rack,"PS_Lid",new Vector3(x,height,4.69f)));
+        foreach(float height in new[]{.16f,1.26f})foreach(float x in new[]{-.55f,.55f}){
+            cells.Add(MeshLibrary.Node(rack,"Cell "+(cells.Count+1),new Vector3(x,height,2.414f)));
+            lids.Add(MeshLibrary.Place(rack,"PS_Lid",new Vector3(x,height,6.20f)));
         }
         b.muzzle=cells[0];
 
@@ -162,7 +162,7 @@ internal static partial class Registration {
         d.mapIcon=donor.mapIcon;d.friendlyIcon=donor.friendlyIcon;d.hostileIcon=donor.hostileIcon;d.value=donor.value;
         d.height=7.1f;d.description="Four-cell MSV launcher. Requires a nearby friendly 5N63S Flap Lid.";
         HideOriginal(round.unitPrefab.transform);MeshLibrary.Place(round.unitPrefab.transform,"PS_Round",Vector3.zero);
-        round.code="5V55K";round.length=5.46f;round.description=info.description;
+        round.code="5V55K";round.description=info.description;
         Member.Set(round.unitPrefab.GetComponent<Missile>(),"info",info);
         var seeker=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
         if(seeker){

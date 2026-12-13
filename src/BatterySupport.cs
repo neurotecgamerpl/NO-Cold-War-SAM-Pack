@@ -14,15 +14,15 @@ internal sealed class BatterySupport {
         internal float Delay {get{if(hawk)return (height?4f:8f)-(cued?1f:0f);if(flap)return search?(height?3f:9f):(height?7f:12f);return search?(height?2f:6f):(height?12f:18f);}}
     }
     internal static State Read(Unit owner,Unit target){
-        var state=new State{flap=Rules.Is(owner,"S75Pack_FlapLid"),hawk=Rules.Is(owner,"S75Pack_HPIR")};
+        var state=new State{flap=Rules.Is(owner,CatalogKeys.FlapLid),hawk=Rules.Is(owner,CatalogKeys.HPIR)};
         foreach(var radar in SceneItems.Radars){
             if(!radar)continue;
             var other=radar.GetAttachedUnit();
             if(!Rules.Allied(owner,other,Rules.RadarLink) || !Rules.LiveRadar(radar))continue;
-            if(Rules.Is(other,state.hawk?"S75Pack_CWAR":state.flap?"S75Pack_ClamShell":"S75Pack_PRV17")){
+            if(Rules.Is(other,state.hawk?CatalogKeys.CWAR:state.flap?CatalogKeys.ClamShell:CatalogKeys.PRV17)){
                 state.height=true;continue;
             }
-            bool dedicated=Rules.Is(other,state.hawk?"S75Pack_PAR":state.flap?"S75Pack_TinShield":"S75Pack_P35");
+            bool dedicated=Rules.Is(other,state.hawk?CatalogKeys.PAR:state.flap?CatalogKeys.TinShield:CatalogKeys.P35);
             if(!dedicated && (state.flap || !Rules.GameSearchRadar(radar,other)))continue;
             bool listed=target && radar.detectedTargets!=null && radar.detectedTargets.Contains(target);
             if(dedicated){

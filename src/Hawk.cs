@@ -30,11 +30,11 @@ internal static partial class Registration {
         try{
             var chassis=HltChassis(vehicles);
             if(!chassis)throw new InvalidOperationException("No stock unarmed HLT chassis in the vehicle catalog.");
-            var round=Copy(stockRound,"HawkRound","MIM-23 Hawk",group,taken,staged);
-            var truck=Copy(chassis,"Hawk","MIM-23 Hawk Launcher (HLT)",group,taken,staged);
-            var hpir=Copy(chassis,"HPIR","AN/MPQ-46 HPIR (HLT)",group,taken,staged);
-            var par=Copy(chassis,"PAR","AN/MPQ-50 PAR (HLT)",group,taken,staged);
-            var cwar=Copy(chassis,"CWAR","AN/MPQ-62 CWAR (HLT)",group,taken,staged);
+            var round=Copy(stockRound,CatalogKeys.HawkRound,"MIM-23 Hawk",group,taken,staged);
+            var truck=Copy(chassis,CatalogKeys.Hawk,"MIM-23 Hawk Launcher (HLT)",group,taken,staged);
+            var hpir=Copy(chassis,CatalogKeys.HPIR,"AN/MPQ-46 HPIR (HLT)",group,taken,staged);
+            var par=Copy(chassis,CatalogKeys.PAR,"AN/MPQ-50 PAR (HLT)",group,taken,staged);
+            var cwar=Copy(chassis,CatalogKeys.CWAR,"AN/MPQ-62 CWAR (HLT)",group,taken,staged);
             var trucks=new[]{truck,hpir,par,cwar};
             foreach(var d in trucks)PrepareHlt(d);
             HawkTruck(truck,launcher,round,stockRound);
@@ -109,7 +109,7 @@ internal static partial class Registration {
         var turret=donor.unitPrefab.GetComponentsInChildren<Turret>(true)
                         .First(t=>Member.Get<WeaponStation[]>(t,"weaponStations").Any(ws=>ws.Weapons.Contains(original)));
         var info=Object.Instantiate(original.info);info.name=Prefix+"HawkInfo";info.shortName=info.weaponName="MIM-23 Hawk";
-        info.description="Hawk game missile";info.weaponPrefab=round.unitPrefab;info.maxSpeed=GameFlight.HawkSpeed(0);
+        info.description="Hawk game profile. Five seconds of boost followed by a twenty-second sustain phase.";info.weaponPrefab=round.unitPrefab;info.maxSpeed=GameFlight.HawkSpeed(0);
         var req=info.targetRequirements;req.minRange=Rules.Minimum(Kind.Hawk);req.maxRange=Rules.HawkShotRange;req.lineOfSight=false;
         info.targetRequirements=req;
         var deck=PlaceHawkDeck(v,Ground(v),d.length);
@@ -129,13 +129,14 @@ internal static partial class Registration {
         d.code="HAWK";d.vehicleType=donor.vehicleType;d.typeIdentity=donor.typeIdentity;d.roleIdentity=donor.roleIdentity;
         d.mapIcon=donor.mapIcon;d.friendlyIcon=donor.friendlyIcon;d.hostileIcon=donor.hostileIcon;d.value=donor.value;
         d.height=5.1f;d.description="Three-rail HLT launcher. Requires a friendly AN/MPQ-46 HPIR.";
-        HideOriginal(round.unitPrefab.transform);MeshLibrary.Place(round.unitPrefab.transform,"HK_Round",Vector3.zero);
+        HideOriginal(round.unitPrefab.transform);
+        MeshLibrary.Place(FlightSmoke.Artwork(round.unitPrefab.transform),"HK_Round",Vector3.zero);
         round.code="MIM-23";round.description=info.description;
         var missile=round.unitPrefab.GetComponent<Missile>();Member.Set(missile,"info",info);
         Member.Set(missile,"gLimit",15f);
         Member.Set(round.unitPrefab.GetComponentInChildren<SARHSeeker>(true),"triggerMissileWarning",true);
         var exhaust=round.unitPrefab.AddComponent<FlightSmoke>();exhaust.singleStage=true;
-        exhaust.ignitionDelay=0f;exhaust.singleBurn=RoundSetup.HawkSeconds;exhaust.singleTail=RoundSetup.HawkTail;
+        exhaust.ignitionDelay=0f;exhaust.hawk=true;exhaust.singleBurn=RoundSetup.HawkSeconds;exhaust.singleTail=RoundSetup.HawkTail;
         round.unitPrefab.AddComponent<GameFlight>();round.unitPrefab.AddComponent<ShotLifetime>();
         round.unitPrefab.AddComponent<PilotWarningDelivery>();
     }

@@ -15,11 +15,11 @@ internal static partial class Registration {
             if(!chassis)throw new InvalidOperationException("No stock HLT chassis for Patriot.");
             if(!stockRound.unitPrefab.GetComponentInChildren<SARHSeeker>(true))
                 throw new InvalidOperationException("The selected game projectile has no SARH component.");
-            var one=Copy(stockRound,"PAC1Round","Patriot PAC-1",group,taken,staged);
-            var two=Copy(stockRound,"PAC2Round","Patriot PAC-2",group,taken,staged);
-            var first=Copy(chassis,"PAC1","PAC-1 Patriot (HLT)",group,taken,staged);
-            var second=Copy(chassis,"PAC2","PAC-2 Patriot (HLT)",group,taken,staged);
-            var array=Copy(chassis,"MPQ53","AN/MPQ-53 (HLT)",group,taken,staged);
+            var one=Copy(stockRound,CatalogKeys.PAC1Round,"Patriot PAC-1",group,taken,staged);
+            var two=Copy(stockRound,CatalogKeys.PAC2Round,"Patriot PAC-2",group,taken,staged);
+            var first=Copy(chassis,CatalogKeys.PAC1,"PAC-1 Patriot (HLT)",group,taken,staged);
+            var second=Copy(chassis,CatalogKeys.PAC2,"PAC-2 Patriot (HLT)",group,taken,staged);
+            var array=Copy(chassis,CatalogKeys.MPQ53,"AN/MPQ-53 (HLT)",group,taken,staged);
             var trucks=new[]{first,second,array};
             foreach(var truck in trucks)PrepareHlt(truck);
             PatriotTruck(first,launcher,stockRound,one,false);
@@ -39,14 +39,16 @@ internal static partial class Registration {
     private static void PatriotRadar(BatteryUnit station,Transform root,float ground,VehicleDefinition definition){
         var deck=MeshLibrary.Place(root,"MPQ_Base",RearHltMount(station.unit,ground,definition.length));
         station.yaw=MeshLibrary.Place(deck,"MPQ_Cabin",Vector3.up*.60f);
-        station.pitch=MeshLibrary.Place(station.yaw,"MPQ_Panel",new Vector3(0,2.38f,.76f));
+        station.pitch=MeshLibrary.Place(station.yaw,"MPQ_Panel",new Vector3(0,3f,1.24f));
         station.pitch.localRotation=Quaternion.Euler(-14,0,0);
+        station.panelSupports=new Transform[6];
+        for(int i=0;i<6;i++)station.panelSupports[i]=MeshLibrary.Place(station.yaw,"MPQ_Link",Vector3.zero);
+        station.PosePanelSupports();
         var settings=station.sensor.RadarParameters;
         settings.maxRange=Rules.PatriotRadarRange;settings.minSignal=1f;settings.maxSignal=Mathf.Max(settings.maxSignal,1f);
         station.sensor.RadarParameters=settings;
-        // The game queries the azimuth gate for new and existing contacts separately.
         Member.Set(station.sensor,"radarCone",0f);Member.Set(station.sensor,"visualRange",0f);
-        definition.code="MPQ-53";definition.description="Patriot sector radar on an HLT. Shares a ten-round limit with its group.";
+        definition.code="MPQ-53";definition.description="Independent HLT station. The panel follows the current game contact.";
     }
 
     private static void PatriotTruck(VehicleDefinition d,VehicleDefinition donor,MissileDefinition stock,MissileDefinition round,bool two){
@@ -58,7 +60,7 @@ internal static partial class Registration {
             .First(t=>Member.Get<WeaponStation[]>(t,"weaponStations").Any(ws=>ws.Weapons.Contains(weapon)));
         var info=Object.Instantiate(weapon.info);
         info.name=Prefix+label+"Info";info.shortName=info.weaponName="Patriot "+label;
-        info.weaponPrefab=round.unitPrefab;info.description=two?"Extended initial climb with stock SARH.":"Patriot game missile.";
+        info.weaponPrefab=round.unitPrefab;info.description="Distance-based game profile with standard steering through 40 km.";
         info.maxSpeed=GameFlight.PatriotSpeed(0,two);
         var kind=two?Kind.PAC2:Kind.PAC1;
         var roles=info.effectiveness;roles.antiMissile=Mathf.Max(1f,roles.antiMissile);info.effectiveness=roles;
@@ -81,12 +83,12 @@ internal static partial class Registration {
         d.code=label;d.vehicleType=donor.vehicleType;d.typeIdentity=donor.typeIdentity;d.roleIdentity=donor.roleIdentity;
         d.mapIcon=donor.mapIcon;d.friendlyIcon=donor.friendlyIcon;d.hostileIcon=donor.hostileIcon;d.value=donor.value;
         d.height=6.9f;d.description=label+" on an HLT. Requires a friendly AN/MPQ-53.";
-        HideOriginal(round.unitPrefab.transform);MeshLibrary.Place(round.unitPrefab.transform,"PT_Round",Vector3.zero);
+        HideOriginal(round.unitPrefab.transform);
+        MeshLibrary.Place(FlightSmoke.Artwork(round.unitPrefab.transform),"PT_Round",Vector3.zero);
         round.code=label;round.description=info.description;
         Member.Set(round.unitPrefab.GetComponent<Missile>(),"info",info);
         var native=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
-        // During its built-in delay, the stock seeker holds the initial launch direction.
-        if(two)Member.Set(native,"guidanceDelay",Mathf.Max(8f,Member.Get<float>(native,"guidanceDelay")));
+        round.unitPrefab.AddComponent<MapArc>();
         Member.Set(native,"triggerMissileWarning",true);
         var exhaust=round.unitPrefab.AddComponent<FlightSmoke>();exhaust.singleStage=true;exhaust.ignitionDelay=0;
         exhaust.singleBurn=12f;exhaust.singleTail=RoundSetup.PatriotTail;

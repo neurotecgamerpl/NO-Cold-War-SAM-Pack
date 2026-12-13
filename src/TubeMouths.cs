@@ -53,7 +53,7 @@ public sealed class TubeMouths:MonoBehaviour {
 [HarmonyPatch(typeof(Missile),"LocalStart")]
 internal static class ShowTubePop {
     static void Postfix(Missile __instance){
-        if(GameManager.IsHeadless || !Rules.Is(__instance,"S75Pack_FiveV55K") || !__instance.owner)return;
+        if(GameManager.IsHeadless || !Rules.Is(__instance,CatalogKeys.FiveV55K) || !__instance.owner)return;
         var mouths=__instance.owner.GetComponent<TubeMouths>();
         if(!mouths || !mouths.station || !mouths.station.pitch)return;
         var pos=__instance.transform.position;

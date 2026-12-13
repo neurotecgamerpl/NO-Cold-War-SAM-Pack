@@ -5,16 +5,27 @@ using HarmonyLib;
 using UnityEngine;
 
 namespace S75Pack {
-public enum Kind { Launcher, Director, P12, P15, Gammon, SquarePair, P35, PRV17, S300P, FlapLid, ClamShell, TinShield, Hawk, HPIR, PAR, CWAR, PAC1, PAC2, MPQ53 }
+public enum Kind { Launcher, Director, P12, P15, Gammon, SquarePair, P35, PRV17, S300P, FlapLid, ClamShell, TinShield, Hawk, HPIR, PAR, CWAR, PAC1, PAC2, MPQ53, Neva, SNR125, Strela, TPS77, Adats }
 internal static class Rules {
+    internal const float NevaMin=2500f,NevaRange=30000f,NevaRadarRange=40000f;
+    internal static bool AdatsRound(Unit u){return Is(u,CatalogKeys.AdatsRound);}
+    internal static bool StrelaRound(Unit u){return Is(u,CatalogKeys.StrelaRound);}
+    internal static bool NevaRound(Unit u){return Is(u,CatalogKeys.NevaRound);}
+    internal static bool Dedicated(Kind kind){return kind==Kind.Hawk || kind==Kind.Neva;}
+    internal static bool Mobile(Kind kind){
+        return kind==Kind.P12 || kind==Kind.P15 || kind==Kind.S300P || kind==Kind.FlapLid ||
+               (kind>=Kind.Hawk && kind<=Kind.MPQ53) || kind==Kind.TPS77;
+    }
     internal const float MinRange=5000,MaxRange=60000,MinAltitude=100,MaxAltitude=35000;
     internal const float RadarLink=5000,LauncherLink=300,SupplyRadius=500;
+    internal const float Tps77Range=296000f;
     internal const float Pac1Range=70000f,Pac2Range=160000f,PatriotRadarRange=170000f;
     internal static float ScanRPM(Kind kind){
         switch(kind){
             case Kind.P12: case Kind.P15: return 6f;
+            case Kind.Adats: return 60f;
             case Kind.P35: return 10f;
-            case Kind.TinShield: return 12f;
+            case Kind.TPS77: case Kind.TinShield: return 12f;
             case Kind.PAR: case Kind.CWAR: return 20f;
             default: return 0f;
         }
@@ -26,6 +37,7 @@ internal static class Rules {
     }
     internal static float Minimum(Kind kind){
         switch(kind){
+            case Kind.Neva: return NevaMin;
             case Kind.Gammon: return 7000f;
             case Kind.Hawk: return 1500f;
             case Kind.PAC1: return 3000f;
@@ -34,9 +46,9 @@ internal static class Rules {
     }
     internal const float PatriotRackAngle=38f;
     internal static bool PatriotLauncher(Kind kind){return kind==Kind.PAC1 || kind==Kind.PAC2;}
-    internal static bool PatriotRound(Unit u){return Is(u,"S75Pack_PAC1Round") || Is(u,"S75Pack_PAC2Round");}
-    internal static bool Launcher(Unit u){return Is(u,"S75Pack_PAC1") || Is(u,"S75Pack_PAC2") || Is(u,"S75Pack_Launcher") || Is(u,"S75Pack_Gammon") || Is(u,"S75Pack_S300P") || Is(u,"S75Pack_Hawk");}
-    internal static bool Director(Unit u){return Is(u,"S75Pack_MPQ53") || Is(u,"S75Pack_Director") || Is(u,"S75Pack_SquarePair") || Is(u,"S75Pack_FlapLid") || Is(u,"S75Pack_HPIR");}
+    internal static bool PatriotRound(Unit u){return Is(u,CatalogKeys.PAC1Round) || Is(u,CatalogKeys.PAC2Round);}
+    internal static bool Launcher(Unit u){return Is(u,CatalogKeys.Neva) || Is(u,CatalogKeys.PAC1) || Is(u,CatalogKeys.PAC2) || Is(u,CatalogKeys.Launcher) || Is(u,CatalogKeys.Gammon) || Is(u,CatalogKeys.S300P) || Is(u,CatalogKeys.Hawk);}
+    internal static bool Director(Unit u){return Is(u,CatalogKeys.SNR125) || Is(u,CatalogKeys.MPQ53) || Is(u,CatalogKeys.Director) || Is(u,CatalogKeys.SquarePair) || Is(u,CatalogKeys.FlapLid) || Is(u,CatalogKeys.HPIR);}
     internal const float S300ShotRange=47000f,HawkShotRange=40000f;
     internal static bool Envelope(float squaredDistance,float altitude,float maxRange=MaxRange){
         return squaredDistance>=MinRange*MinRange && squaredDistance<=maxRange*maxRange &&
@@ -51,10 +63,10 @@ internal static class Rules {
     internal static bool GameSearchRadar(Radar source,Unit owner){
         if(!source || !owner || !owner.definition || owner is Missile || source.RadarParameters.maxRange<=0)return false;
         string key=owner.definition.jsonKey;
-        return string.IsNullOrEmpty(key) || !key.StartsWith("S75Pack_",System.StringComparison.Ordinal);
+        return key==CatalogKeys.TPS77 || string.IsNullOrEmpty(key) || !key.StartsWith(CatalogKeys.Prefix,System.StringComparison.Ordinal);
     }
     internal static bool ImmediatePilotWarning(Missile round){
-        return Is(round,"S75Pack_HawkRound") || Is(round,"S75Pack_PAC1Round") || Is(round,"S75Pack_Round") || Is(round,"S75Pack_GammonRound") || Is(round,"S75Pack_FiveV55K");
+        return AdatsRound(round) || StrelaRound(round) || NevaRound(round) || Is(round,CatalogKeys.HawkRound) || Is(round,CatalogKeys.PAC1Round) || Is(round,CatalogKeys.Round) || Is(round,CatalogKeys.GammonRound) || Is(round,CatalogKeys.FiveV55K);
     }
     internal static bool Is(Unit u,string key){return u && u.definition && u.definition.jsonKey==key;}
     internal static bool CanSupply(Rearmer src,Unit u){
@@ -81,7 +93,7 @@ internal static class SupplyArrival {static void Postfix(Rearmer __instance){Sce
 internal static class SearchGate {
     static bool Prefix(Radar __instance){
         var owner=__instance.GetAttachedUnit();
-        if(Rules.Is(owner,"S75Pack_PRV17") || Rules.Is(owner,"S75Pack_ClamShell"))return false;
+        if(Rules.Is(owner,CatalogKeys.PRV17) || Rules.Is(owner,CatalogKeys.ClamShell))return false;
         if(!Rules.Director(owner))return true;
         var director=__instance.GetAttachedUnit().GetComponent<BatteryUnit>();
         return director && director.HasSupport();
@@ -92,7 +104,7 @@ internal static class SearchGate {
 internal static class ContactGate {
     static bool Prefix(TargetDetector __instance,Unit __0){
         var owner=__instance.GetAttachedUnit();
-        if(Rules.Is(owner,"S75Pack_P35") || Rules.Is(owner,"S75Pack_TinShield") || Rules.Is(owner,"S75Pack_PAR")){
+        if(Rules.Is(owner,CatalogKeys.P35) || Rules.Is(owner,CatalogKeys.TinShield) || Rules.Is(owner,CatalogKeys.PAR)){
             var p35=owner.GetComponent<BatteryUnit>();
             if(p35)p35.RecordCue(__0);
             return true;
@@ -121,17 +133,19 @@ internal static class SupplyGate {
 internal static class CandidateGate {
     static bool Prefix(Turret __instance,Unit __0){
         var owner=__instance.GetAttachedUnit();
+        if(Rules.Is(owner,CatalogKeys.Adats) && owner.IsServer)
+            return AdatsParty.Free(owner.GetComponent<MobileRackView>(),__0);
         if(!Rules.Launcher(owner))return true;
         var b=owner.GetComponent<BatteryUnit>();return b && b.Permits(__0) && Salvos.Available(b,__0);
     }
 }
 // The stock turret uses a strict less-than comparison for its internal aim estimate.
-// Keep the public range at 60 km and use the inclusive envelope at the actual shot.
+// Keep the configured range and use the inclusive envelope at the actual shot.
 [HarmonyPatch(typeof(Turret),"SetTarget")]
 internal static class AimRange {
     static void Postfix(Turret __instance){
         var owner=__instance.GetAttachedUnit();
-        if(Rules.Launcher(owner))Member.Set(__instance,"maxRange",(Rules.Is(owner,"S75Pack_PAC2")?Rules.Pac2Range:Rules.Is(owner,"S75Pack_PAC1")?Rules.Pac1Range:Rules.Is(owner,"S75Pack_Hawk")?Rules.HawkShotRange:Rules.Is(owner,"S75Pack_S300P")?Rules.S300ShotRange:Rules.Is(owner,"S75Pack_Gammon")?BatterySupport.FullRange:Rules.MaxRange)+1f);
+        if(Rules.Launcher(owner))Member.Set(__instance,"maxRange",(Rules.Is(owner,CatalogKeys.Neva)?Rules.NevaRange:Rules.Is(owner,CatalogKeys.PAC2)?Rules.Pac2Range:Rules.Is(owner,CatalogKeys.PAC1)?Rules.Pac1Range:Rules.Is(owner,CatalogKeys.Hawk)?Rules.HawkShotRange:Rules.Is(owner,CatalogKeys.S300P)?Rules.S300ShotRange:Rules.Is(owner,CatalogKeys.Gammon)?BatterySupport.FullRange:Rules.MaxRange)+1f);
     }
 }
 [HarmonyPatch(typeof(MissileLauncher),"Fire")]
@@ -154,7 +168,12 @@ internal static class LaunchGate {
         var b=__0.GetComponent<BatteryUnit>();
         if(b && b.kind==Kind.S300P && __state.station)__state.station.RecordTruckShot(b);
         if(GameManager.IsHeadless)return;
-        if(b && b.kind!=Kind.S300P && b.muzzle)Smoke.Launch(b.muzzle.position-b.muzzle.forward*5.25f,b.muzzle.forward);
+        if(b && b.kind==Kind.Neva){
+            var cells=Member.Get<Transform[]>(__instance,"launchTransforms");
+            int next=Member.Get<int>(__instance,"currentCell");
+            var point=cells[(next+cells.Length-1)%cells.Length];
+            Smoke.Launch(point.position-point.forward*RoundSetup.NevaTail,point.forward);
+        }else if(b && b.kind!=Kind.S300P && b.muzzle)Smoke.Launch(b.muzzle.position-b.muzzle.forward*5.25f,b.muzzle.forward);
     }
     static void Finalizer(Attempt __state){if(__state!=null)Salvos.Rollback(__state.slot);}
 }
@@ -167,11 +186,11 @@ public sealed class BatteryUnit:MonoBehaviour {
     public MissileLauncher launcher;
     public Transform yaw,pitch,muzzle;
     public Transform artworkElevation;
+    public Transform[] panelSupports;
     public GameObject visibleRound;
-    internal readonly PatriotSector sector=new PatriotSector();
     private BatteryUnit linked;
     internal BatteryUnit Controller {get{return linked;}}
-    internal ShotSlot hawkChannel;
+    internal ShotSlot singleChannel;
     private BatteryUnit lastTruck;
     private float nextOtherTruck;
     internal bool LaunchIntervalReady(){
@@ -180,8 +199,8 @@ public sealed class BatteryUnit:MonoBehaviour {
     internal void RecordTruckShot(BatteryUnit truck){lastTruck=truck;nextOtherTruck=Time.time+2f;}
     private BatteryUnit displayStation;
     private readonly BatterySupport supports=new BatterySupport();
-    private bool IsLauncher {get{return Rules.PatriotLauncher(kind) || kind==Kind.Launcher || kind==Kind.Gammon || kind==Kind.S300P || kind==Kind.Hawk;}}
-    private bool IsDirector {get{return kind==Kind.MPQ53 || kind==Kind.Director || UsesSupport;}}
+    private bool IsLauncher {get{return Rules.PatriotLauncher(kind) || kind==Kind.Launcher || kind==Kind.Gammon || kind==Kind.S300P || Rules.Dedicated(kind);}}
+    private bool IsDirector {get{return kind==Kind.MPQ53 || kind==Kind.Director || kind==Kind.SNR125 || UsesSupport;}}
     private bool UsesSupport {get{return kind==Kind.SquarePair || kind==Kind.FlapLid || kind==Kind.HPIR;}}
     internal const float SectorAngle=30f,FlapAngle=45f;
     private const int FlapTrackLimit=4;
@@ -203,8 +222,7 @@ public sealed class BatteryUnit:MonoBehaviour {
     private void OnDisable(){
         if(kind==Kind.P35 || kind==Kind.TinShield || kind==Kind.PAR)contacts.Clear();
         if(IsDirector){
-            if(kind==Kind.MPQ53)sector.Remove(this);
-            SceneItems.Directors.Remove(this);lastTruck=null;nextOtherTruck=0f;hawkChannel=null;
+            SceneItems.Directors.Remove(this);lastTruck=null;nextOtherTruck=0f;singleChannel=null;
             supports.Clear();contacts.Clear();support=null;focus=null;cue=null;
         }else if(IsLauncher){SceneItems.Launchers.Remove(this);Bind(null);}
     }
@@ -224,7 +242,8 @@ public sealed class BatteryUnit:MonoBehaviour {
     }
     private bool InSector(Unit target){
         if(!pitch || !Hostile(target))return false;
-        if(kind==Kind.MPQ53)return sector.Contains(this,target,55f);
+        if(kind==Kind.SNR125)return (target.transform.position-unit.transform.position).sqrMagnitude<=Rules.NevaRadarRange*Rules.NevaRadarRange;
+        if(kind==Kind.MPQ53)return true;
         if(UsesSupport && !BatterySupport.Allows(unit,target,BatterySupport.Read(unit,target)))return false;
         if(kind==Kind.SquarePair || kind==Kind.HPIR)return true;
         Vector3 offset=target.transform.position-pitch.position;
@@ -268,18 +287,17 @@ public sealed class BatteryUnit:MonoBehaviour {
         if(!Rules.LiveRadar(sensor) || !HasSupport() || !InSector(target))return false;
         if(kind==Kind.MPQ53){
             if(Tracks(target))return true;
-            if(!sector.Contains(this,target,45f))return false;
             if(contacts.Count>=100)Prune();
             return contacts.Count<100;
         }
         if(kind==Kind.SquarePair)return true;
         Prune();
-        if(kind==Kind.HPIR){
-            if(hawkChannel!=null && hawkChannel.target!=target)return false;
+        if(kind==Kind.HPIR || kind==Kind.SNR125){
+            if(singleChannel!=null && singleChannel.target!=target)return false;
             if(contacts.ContainsKey(target))return true;
             if(contacts.Count!=0)return false;
             foreach(var other in SceneItems.Directors){
-                if(other!=this && other && other.kind==Kind.HPIR && Rules.Allied(unit,other.unit,2*Rules.LauncherLink)
+                if(other!=this && other && other.kind==kind && Rules.Allied(unit,other.unit,2*Rules.LauncherLink)
                    && Rules.LiveRadar(other.sensor) && other.Tracks(target))return false;
             }
             return true;
@@ -324,7 +342,7 @@ public sealed class BatteryUnit:MonoBehaviour {
             return;
         }
         Prune();
-        if(kind==Kind.MPQ53)return;
+        if(kind==Kind.MPQ53 || kind==Kind.SNR125)return;
         if(UsesSupport){
             var settings=sensor.RadarParameters;
             settings.maxRange=BatterySupport.Read(unit,null).Range;sensor.RadarParameters=settings;
@@ -338,16 +356,16 @@ public sealed class BatteryUnit:MonoBehaviour {
         if(!Rules.LiveRadar(source))return false;
         Unit owner=source.GetAttachedUnit();
         if(!Rules.Allied(unit,owner,Rules.RadarLink) || Rules.Director(owner))return false;
-        if(kind==Kind.FlapLid)return Rules.Is(owner,"S75Pack_TinShield");
+        if(kind==Kind.FlapLid)return Rules.Is(owner,CatalogKeys.TinShield);
         if(Rules.GameSearchRadar(source,owner))return true;
-        if(kind==Kind.HPIR)return Rules.Is(owner,"S75Pack_PAR");
-        return Rules.Is(owner,"S75Pack_P12") || Rules.Is(owner,"S75Pack_P15") || Rules.Is(owner,"S75Pack_P35") ||
-               Rules.Is(owner,"S75Pack_PAR") || Rules.Is(owner,"S75Pack_TinShield");
+        if(kind==Kind.HPIR)return Rules.Is(owner,CatalogKeys.PAR);
+        return Rules.Is(owner,CatalogKeys.P12) || Rules.Is(owner,CatalogKeys.P15) || Rules.Is(owner,CatalogKeys.P35) ||
+               Rules.Is(owner,CatalogKeys.PAR) || Rules.Is(owner,CatalogKeys.TinShield);
     }
     internal bool HasSupport(){
         if(!unit || unit.disabled)return false;
-        if(kind==Kind.MPQ53)return sector.Leader;
-        if(UsesSupport)return true;
+        if(kind==Kind.MPQ53)return true;
+        if(UsesSupport || kind==Kind.SNR125)return true;
         if(SourceValid(support))return true;
         support=null;
         foreach(var r in SceneItems.Radars)if(SourceValid(r)){support=r;return true;}
@@ -356,8 +374,8 @@ public sealed class BatteryUnit:MonoBehaviour {
         return false;
     }
     private bool OperationalFor(BatteryUnit other){
-        if(Rules.PatriotLauncher(kind))return other && other.kind==Kind.MPQ53 && Rules.LiveRadar(other.sensor) && other.sector.LinkedTo(unit);
-        return other && other.kind==(kind==Kind.Hawk?Kind.HPIR:kind==Kind.S300P?Kind.FlapLid:kind==Kind.Gammon?Kind.SquarePair:Kind.Director) && Rules.Allied(unit,other.unit,Rules.LauncherLink) && Rules.LiveRadar(other.sensor) && other.HasSupport();
+        if(Rules.PatriotLauncher(kind))return other && other.kind==Kind.MPQ53 && Rules.LiveRadar(other.sensor) && Rules.Allied(unit,other.unit,Rules.LauncherLink);
+        return other && other.kind==(kind==Kind.Neva?Kind.SNR125:kind==Kind.Hawk?Kind.HPIR:kind==Kind.S300P?Kind.FlapLid:kind==Kind.Gammon?Kind.SquarePair:Kind.Director) && Rules.Allied(unit,other.unit,Rules.LauncherLink) && Rules.LiveRadar(other.sensor) && other.HasSupport();
     }
     internal bool Permits(Unit target){
         if(!target || target.disabled || !target.NetworkHQ || target.NetworkHQ==unit.NetworkHQ || !OperationalFor(linked))return false;
@@ -367,8 +385,9 @@ public sealed class BatteryUnit:MonoBehaviour {
     private bool InEnvelope(Unit origin,Unit target){
         float distance=(target.transform.position-origin.transform.position).sqrMagnitude;
         Kind shooter=kind;
-        if(kind==Kind.MPQ53)shooter=Rules.Is(origin,"S75Pack_PAC2")?Kind.PAC2:Kind.PAC1;
+        if(kind==Kind.MPQ53)shooter=Rules.Is(origin,CatalogKeys.PAC2)?Kind.PAC2:Kind.PAC1;
         else if(kind==Kind.HPIR)shooter=Kind.Hawk;
+        else if(kind==Kind.SNR125)shooter=Kind.Neva;
         else if(kind==Kind.SquarePair)shooter=Kind.Gammon;
         float minimum=Rules.Minimum(shooter);
         if(distance<minimum*minimum)return false;
@@ -376,13 +395,14 @@ public sealed class BatteryUnit:MonoBehaviour {
             float maximum=shooter==Kind.PAC2?Rules.Pac2Range:Rules.Pac1Range;
             return distance<=maximum*maximum;
         }
+        if(shooter==Kind.Neva)return distance<=Rules.NevaRange*Rules.NevaRange;
         if(shooter==Kind.Hawk)return distance<=Rules.HawkShotRange*Rules.HawkShotRange;
         target.CheckRadarAlt();
         float range=kind==Kind.S300P || kind==Kind.FlapLid?Rules.S300ShotRange:(kind==Kind.SquarePair || kind==Kind.Gammon)?BatterySupport.Read(kind==Kind.Gammon?linked.unit:unit,target).Range:Rules.MaxRange;
         return Rules.Envelope((target.transform.position-origin.transform.position).sqrMagnitude,target.radarAlt,range);
     }
     private bool HasCandidate(Unit origin){
-        if(kind==Kind.HPIR && hawkChannel!=null)return false;
+        if((kind==Kind.HPIR || kind==Kind.SNR125) && singleChannel!=null)return false;
         foreach(var pair in contacts)
             if(Tracks(pair.Key) && !Salvos.Committed(origin.NetworkHQ,pair.Key) && InEnvelope(origin,pair.Key))return true;
         return false;
@@ -449,6 +469,7 @@ public sealed class BatteryUnit:MonoBehaviour {
         return best;
     }
     private void Update(){
+        if(kind==Kind.Strela || kind==Kind.Adats)return;
         if(!unit || unit.disabled || !unit.NetworkHQ)return;
         if(Time.time>=tick){
             tick=Time.time+.45f;
@@ -461,13 +482,11 @@ public sealed class BatteryUnit:MonoBehaviour {
                 foreach(var d in SceneItems.Directors)
                     if(OperationalFor(d)){unit.radar=d.sensor;break;}
             }
-            if(kind==Kind.MPQ53)PatriotSector.Refresh();
             if(IsDirector)RefreshDirector();
             if(kind==Kind.P35 || kind==Kind.TinShield || kind==Kind.PAR)DropExpiredCues();
             if(kind==Kind.PRV17)displayStation=DisplayStation(Kind.SquarePair,true);
             if(kind==Kind.ClamShell)displayStation=DisplayStation(Kind.FlapLid,false);
         }
-        if(kind==Kind.MPQ53){sector.Show(this);return;}
         if(Rules.PatriotLauncher(kind)){
             float deployed=unit.rb && unit.rb.velocity.sqrMagnitude>1f?0f:Rules.PatriotRackAngle;
             tilt=Mathf.MoveTowards(tilt,deployed,24f*Time.deltaTime);
@@ -485,7 +504,7 @@ public sealed class BatteryUnit:MonoBehaviour {
         }else if(IsDirector){
             if((kind==Kind.Director && !support) || !Rules.LiveRadar(sensor))return;
             Unit visual=DisplayTarget();
-            if(visual)Aim(visual,0f,30f,18f,-8f,kind==Kind.FlapLid?85f:70f);
+            if(visual)Aim(visual,0f,30f,18f,-8f,(kind==Kind.FlapLid || kind==Kind.MPQ53)?85f:70f);
         }else if(kind==Kind.ClamShell){
             if(displayStation && Rules.LiveRadar(sensor) && Rules.LiveRadar(displayStation.sensor)
                && Rules.Allied(unit,displayStation.unit,Rules.RadarLink)){
@@ -511,11 +530,29 @@ public sealed class BatteryUnit:MonoBehaviour {
         }
         tilt=Mathf.MoveTowards(tilt,elevation,pitchSpeed*Time.deltaTime);ApplyAngles();
     }
-    private void Start(){if(IsLauncher)tilt=Rules.PatriotLauncher(kind)?Rules.PatriotRackAngle:kind==Kind.S300P?90f:32f;else if(kind==Kind.FlapLid)tilt=18f;}
+    private void Start(){if(IsLauncher)tilt=Rules.PatriotLauncher(kind)?Rules.PatriotRackAngle:kind==Kind.S300P?90f:32f;else if(kind==Kind.FlapLid)tilt=18f;else if(kind==Kind.MPQ53)tilt=14f;}
+    // The panel and the support roots share the cabin's local frame.
+    internal void PosePanelSupports(){
+        if(panelSupports==null || panelSupports.Length!=6)return;
+        for(int i=0;i<6;i++){
+            int row=i%3;
+            float side=i<3?-1f:1f;
+            Vector3 foot=row==0?new Vector3(side*.91f,1.68f,-1.30f):
+                         row==1?new Vector3(side*.86f,1.60f,-.98f):new Vector3(side*.76f,1.14f,1.38f);
+            Vector3 socket=new Vector3(side*1.12f,1.46f*(1-row),-.19f);
+            Vector3 delta=pitch.localPosition+pitch.localRotation*socket-foot;
+            float width=row==0?.66f:row==1?1.50f:1.32f;
+            Transform link=panelSupports[i];
+            link.localPosition=foot;
+            link.localRotation=Quaternion.LookRotation(delta);
+            link.localScale=new Vector3(width,width,delta.magnitude);
+        }
+    }
     private void ApplyAngles(){
         yaw.localRotation=Quaternion.Euler(0,heading,0);
         pitch.localRotation=Quaternion.Euler(-tilt,0,0);
         if(artworkElevation)artworkElevation.localRotation=pitch.localRotation;
+        if(kind==Kind.MPQ53)PosePanelSupports();
     }
     internal bool Facing(Unit target){
         if(!target)return false;

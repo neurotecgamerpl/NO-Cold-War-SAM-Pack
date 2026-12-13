@@ -3,6 +3,7 @@ from math import sin, cos, pi, sqrt
 from collections import defaultdict
 import struct, pathlib, os, gzip, subprocess, sys
 from mesh_export import smooth_sections
+from livery_layout import STRIPS, wrap
 
 LOD=int(os.environ.get("S75_ART_LOD","0"))
 def detail(close,medium,far):
@@ -79,6 +80,13 @@ def face(mat, points, out, normals=None, mapped=None):
     elif min(span)<.11:
         st=.30+.4*st
     uv=[((variant+.012+.976*a)/4,1-(mat+.988-.976*b)/10) for a,b in st]
+    if mat==11: # oxide edge strip uses the bare-metal swatch
+        uv=[((1.12+.76*a)/4,(3.12+.76*b)/10) for a,b in st]
+    if mat==10:
+        # The longitudinal print sheet has one seam underneath the model.
+        uv=[(a,(b*12-6+3.1)/6.2) for a,b in st] if mapped is not None else [(.10,.99)]*len(st)
+    if mat==12:
+        uv=[wrap(active_group,a,b*12-6) for a,b in st]
     for triangle in triangulate(p,n):
         faces[mat].append([(tuple(p[j]),tuple(n if normals is None else normals[j]),uv[j]) for j in triangle])
 def edge_strip(mat,start,end,thickness,out):
@@ -110,6 +118,7 @@ def tube(m,a,b,r,r2=None,n=9):
     length=np.linalg.norm(b-a)
     if LOD==2 and radius<.035 and length<.30:return
     if n==6 and radius<.07:segments=detail(6,6,4)
+    elif n==5 and LOD==1 and radius<.065:segments=8
     elif radius>=.18:segments=detail(max(48,2*n),max(16,n//4*3),max(10,n//3))
     elif radius>=.065:segments=detail(max(20,n+n//2),max(10,n//2),8)
     else:segments=detail(max(8,n),max(6,n//2),4)
@@ -141,7 +150,7 @@ def revolved_body(profile,materials,offset=0,cap_tail=True):
             low,n0=ring(a);high,n1=ring(b);v0=(a+6)/12;v1=(b+6)/12
             for i in range(angles):
                 j=(i+1)%angles;u0=i/angles;u1=(i+1)/angles
-                face(materials[k],[low[i],low[j],high[j],high[i]],spokes[i]+spokes[j],
+                face(12 if active_group in STRIPS else materials[k],[low[i],low[j],high[j],high[i]],spokes[i]+spokes[j],
                      [n0[i],n0[j],n1[j],n1[i]],[(u0,v0),(u1,v0),(u1,v1),(u0,v1)])
     face(materials[-1],ring(zs[-1])[0],(0,0,1))
 def recessed_exhaust(mouth, radius, depth, seat, seat_radius, offset=0):
@@ -208,12 +217,12 @@ def cabinet(x,y,z,w,h,d):
         for k in (-.26,.26):
             box(1,sx,y,z+d*k,.025,h*.72,d*.42)
             box(0,sx+s*.015,y,z+d*k,.025,h*.66,d*.39)
-            box(4,sx+s*.035,y+.12,z+d*k+d*.13,.045,.04,.12)
+            box(4,sx+s*.043,y+.12,z+d*k+d*.13,.046,.04,.12)
         for j in range(6):
             box(2,sx+s*.04,y+h*.18-.057*j,z-d*.27,.035,.02,d*.23)
 def feet(w,d):
     for x,z in [(w,0),(-w,0),(0,d),(0,-d)]:
-        mid=(x*.5,.20,z*.5)
+        mid=(x*.5,.20 if x else .184,z*.5)
         box(0,*mid,.32 if not x else abs(x),.22,.32 if not z else abs(z),.04)
         cylinder(3,x,.17,z,.11,.26)
         cylinder(1,x,.055,z,.34,.10)
@@ -478,7 +487,7 @@ for side in (-1,1):
     for z in (-.68,.03,.74,1.45,2.16):
         plate=[(z-.29,.38),(z-.29,.76),(z-.19,.87),(z+.27,.87),(z+.28,.37)]
         side_prism(2,side*1.424,.033,plate)
-        side_prism(1,side*1.452,.029,[(a,.61+(b-.61)*.90) for a,b in plate])
+        side_prism(1,side*1.452,.029,[(z+(a-z)*.93,.61+(b-.61)*.90) for a,b in plate])
         bar(3,(side*1.474,.81,z-.20),(side*1.474,.43,z+.18),.018)
         bar(3,(side*1.474,.43,z-.20),(side*1.474,.81,z+.18),.018)
         for y in (.42,.81):
@@ -896,8 +905,8 @@ cabinet(0,1.72,-1.55,1.83,1.04,.89)
 # Telescoping silhouette has distinct shoulders and a gallery partway below the head.
 for lo,hi,bottom,top in [(1.48,16.0,.90,.76),(15.98,29.24,.68,.59),(29.20,35.9,.51,.43)]:
     tube(0,(0,lo,0),(0,hi,0),bottom,top,n=32)
-    cylinder(1,0,hi-.11,0,top+.068,.22,32)
-for y,r in [(2.06,.92),(8.78,.858),(16.0,.83),(22.46,.70),(29.25,.70),(35.75,.51)]:
+    cylinder(1,0,hi-.10,0,top+.068,.22,32)
+for y,r in [(2.06,.92),(8.78,.858),(16.0,.83),(22.46,.70),(35.767,.54)]:
     cylinder(1,0,y,0,r,.12,32)
 for x,z,lo,hi in [(0,-.96,1.78,15.80),(0,-.78,16.05,29.08),(0,-.63,29.34,35.29)]:
     ladder(x,z,lo,hi,.57)
@@ -1107,9 +1116,9 @@ for x in (-.53,.53):
         box(2,x,y,-2.36,.91,.85,.07,.045)
         for z in (-2.30,-1.24,-.05,1.13,2.48,3.61):
             for side in (-1,1):
-                box(1,x+side*.515,y,z,.050,.98,.15,.014)
-                box(1,x,y+side*.466,z,1.04,.061,.15,.015)
-                box(2,x+side*.548,y+.13,z,.042,.20,.105,.015)
+                box(1,x+side*.506,y,z,.042,.928,.15,.014)
+                box(1,x,y+side*.453,z,.969,.050,.141,.015)
+                if x*side>0:box(2,x+side*.54,y+.13,z,.042,.20,.105,.015)
         outside=x+(.521 if x>0 else -.521)
         for z in (-1.79,-.67,.53,1.84,3.10):
             bar(1,(outside,y-.34,z-.36),(outside,y+.34,z+.36),.022)
@@ -1136,22 +1145,17 @@ cylinder(1,0,.42,0,1.04,.36,36)
 group('MPQ_Cabin')
 cabinet(0,.90,-.54,2.30,1.67,2.42)
 cabinet(0,.64,1.06,2.25,1.14,.81)
-def panel_anchor(side, height):
-    # The upper ends sit inside the pads on the panel in its deployed local pose.
-    tilt=-14*pi/180
-    return (side*1.12,2.38+height*cos(tilt)+.19*sin(tilt),.76+height*sin(tilt)-.19*cos(tilt))
-
 for side in (-1,1):
     for z in (-1.28,-.48,.24):
         box(1,side*1.16,.80,z,.035,1.10,.64,.04)
         box(2,side*1.188,.74,z+.21,.040,.16,.036)
     for z in np.linspace(-1.5,-.83,detail(10,6,3)):
         box(2,side*1.182,1.54,z,.037,.14,.026)
-    bar(2,(side*.91,1.68,-1.30),panel_anchor(side,1.46),.033)
-    bar(1,(side*.86,1.60,-.98),panel_anchor(side,0),.075)
-    bar(2,(side*.76,1.14,1.38),panel_anchor(side,-1.46),.066)
 ladder(-.72,-1.82,-.20,1.69,.44)
 tube(2,(.94,1.7,-1.22),(.94,3.42,-1.22),.023)
+# A single reusable support. Its local +Z endpoint follows a socket on the panel.
+group('MPQ_Link')
+tube(2,(0,0,0),(0,0,1),.05,n=12)
 group('MPQ_Panel')
 box(2,0,0,0,2.63,3.40,.26,.095)
 box(0,0,0,.14,2.54,3.34,.075,.070)
@@ -1180,6 +1184,977 @@ for k in range(4):
     fin=[(.19,-2.53),(.46*.222/.205,-2.53),(.46*.222/.205,-2.15),(.20,-1.70)]
     prism(0,[[(r*cos(a)-t*sin(a),r*sin(a)+t*cos(a),z) for r,z in fin] for t in (-.017,.017)])
 tube(4,(0,0,-2.73),(0,0,-2.69),.148,n=24)
+
+# S-125 artwork. The origin of both stages is the same local game object.
+group('Neva_Booster')
+profile=[(-2.95,.162),(-2.86,.193),(-2.76,.254),(-2.65,.275),(-1.51,.275),
+         (-1.36,.268),(-1.26,.224),(-1.16,.194),(-1.09,.194)]
+revolved_body(profile,[10]*8,cap_tail=False)
+recessed_exhaust(-3.045,.174,.165,-2.95,.162)
+for z,r in [(-2.67,.275),(-2.43,.275),(-1.55,.275),(-1.35,.268),(-1.17,.196)]:
+    tube(6,(0,0,z-.012),(0,0,z+.012),r+.004,n=28)
+
+def neva_fins(outline,paint,half_width):
+    for k in range(4):
+        angle=pi/4+k*pi/2
+        u,v=cos(angle),sin(angle)
+        prism(paint,[[(u*r-v*w,v*r+u*w,z) for r,z in outline] for w in (-half_width,half_width)])
+
+neva_fins([(.236,-2.78),(.80,-2.81),(.84,-2.76),(.84,-1.92),(.263,-1.88)],3,.014)
+for side in (-1,1):
+    box(6,side*.273,0,-2.02,.014,.028,1.04)
+    if LOD==0:
+        for z in (-2.47,-1.58):
+            box(4,side*.276,.02,z,.012,.050,.15)
+group('Neva_Body')
+profile=[(-1.09,.188),(-.98,.19),(.03,.19),(1.60,.19),(1.89,.187),(2.16,.171),
+         (2.34,.154),(2.67,.096),(2.96,.030),(3.05,.004)]
+revolved_body(profile,[10]*9,cap_tail=False)
+recessed_exhaust(-1.17,.141,.16,-1.09,.188)
+for z,r in [(-1.024,.191),(-.91,.191),(.021,.191),(1.57,.191),(1.895,.187),(2.33,.154)]:
+    tube(6,(0,0,z-.010),(0,0,z+.010),r+.003,n=24)
+neva_fins([(.172,-1.01),(.608,-1.03),(.625,-.96),(.625,-.66),(.178,.07)],5,.012)
+neva_fins([(.136,2.18),(.355,2.18),(.34,2.26),(.115,2.53)],3,.009)
+for side in (-1,1):
+    box(6,side*.185,0,.62,.024,.028,2.96)
+    tube(5,(side*.19,0,-1.03),(side*.19,0,.03),.033,.021,n=10)
+    if LOD==0:
+        for z in (.34,.58,1.33):
+            box(4,side*.187,.04,z,.011,.036,.083)
+
+# Low circular platform, rotating equipment case and four open rails.
+group('Neva_Base')
+tube(2,(0,0,0),(0,.12,0),1.62,1.59,40)
+tube(0,(0,.12,0),(0,.40,0),1.57,1.16,40)
+for y,r,h,m in [(.41,1.15,.06,1),(.48,.98,.11,4),(.56,.91,.08,2)]:
+    cylinder(m,0,y,0,r,h,32)
+for j in range(12):
+    a=j*pi/6
+    v=np.array([cos(a),0,sin(a)])
+    w=np.array([-sin(a),0,cos(a)])
+    prism(1,[[v*r+w*dx+[0,y,0] for r,y in [(1.57,.11),(1.61,.14),(1.17,.43),(1.11,.41)]]
+             for dx in (-.055,.055)])
+    if LOD==0:
+        cylinder(3,v[0]*1.49,.222,v[2]*1.49,.036,.088,8)
+group('Neva_Yaw')
+# A continuous, low case joins the front pivot and rear deck.
+cylinder(2,0,.108,0,.86,.216,32)
+cylinder(0,0,.203,0,.95,.080,36)
+box(2,0,.248,-1.12,1.84,.132,3.70,.052)
+side_prism(0,0,1.96,[(-3.06,.27),(-3.06,.89),(-2.95,.964),(-.11,.964),(.19,.89),(.78,.68),(.84,.40),(.67,.27)])
+box(2,0,.581,-3.115,1.78,.53,.112,.058)
+box(0,0,.577,-3.177,1.61,.425,.034,.064)
+for side in (-1,1):
+    x=side*.73
+    tube(2,(side*.48,.76,.67),(side*.84,.76,.67),.177,n=18)
+    tube(1,(side*.837,.76,.67),(side*.885,.76,.67),.107,n=12)
+    tube(3,(x,1.132,-3.142),(x,1.132,-.68),.099,n=18)
+    tube(2,(x,1.132,-3.15),(x,1.132,-2.61),.129,n=18)
+    tube(1,(x,1.132,-.69),(x,1.132,-.52),.073,n=12)
+    for z in (-2.80,-2.60,-1.33,-.77):
+        box(0,x,1.047,z,.212,.176,.088,.03)
+        tube(2,(x,1.132,z-.043),(x,1.132,z+.043),.144,n=12)
+    for z in (-2.64,-1.84,-1.05,-.28):
+        box(2,side*.995,.607,z,.04,.488,.704,.02)
+        box(0,side*1.022,.607,z,.023,.447,.663,.03)
+        if LOD!=2:
+            box(2,side*1.038,.602,z-.183,.023,.12,.074)
+            box(1,side*1.054,.615,z-.183,.022,.042,.08)
+            for dx in (-.22,.22):
+                tube(2,(side*1.04,.393,z+dx-.063),(side*1.04,.393,z+dx+.063),.022,n=8)
+        if LOD==0:
+            for h in (.439,.782):
+                for dz in (-.28,.28):
+                    tube(1,(side*1.029,h,z+dz),(side*1.048,h,z+dz),.019,n=6)
+    for y in (.321,.875):
+        bar(2,(side*.984,y,-3.04),(side*.984,y,-.074),.024)
+    tube(2,(side*.963,.568,.491),(side*1.022,.568,.491),.081,n=12)
+    box(2,side*.52,.603,-3.2,.51,.308,.038,.033)
+    box(0,side*.52,.60,-3.227,.455,.259,.021,.022)
+group('Neva_Rails')
+tube(2,(-.76,0,0),(.76,0,0),.15,n=16)
+for side in (-1,1):
+    side_prism(2,side*.29,.16,[(-.08,.09),(.02,-.155),(1.44,-.19),(2.75,.15),(2.63,.25),(.44,.24)])
+    bar(1,(side*.26,-.12,.06),(side*2.00,.05,1.62),.064)
+    bar(2,(side*.28,-.11,.69),(side*2.02,.04,2.86),.052)
+for z in (1.79,2.86):
+    for y in (.02,.235):
+        box(0,0,y,z,4.36,.070,.145,.013)
+    for j in range(12):
+        x=-2.14+j*4.28/12
+        y=.02 if j%2==0 else .235
+        bar(1,(x,y,z),(x+4.28/12,.255-y,z),.034)
+for x in (-2.07,-.69,.69,2.07):
+    side_prism(0,x,.232,[(.18,.25),(.77,.16),(2.91,.16),(3.99,.28),(4.12,.34),(4.12,.40),(.18,.40)])
+    box(2,x,.413,2.16,.188,.052,3.99,.013)
+    for z,h in [(1.61,.480),(2.62,.563),(3.93,.563)]:
+        box(1,x,(h+.43)/2,z,.177,h-.43,.176,.015)
+    for s in (-1,1):
+        railx=x+s*.116
+        bar(2,(railx,.35,4.05),(railx,.537,4.36),.022)
+        if LOD!=2:
+            for z in np.arange(2.98,3.93,.208):
+                box(4,railx,.338,z,.016,.078,.115,.012)
+    bar(1,(x-.116,.537,4.36),(x+.116,.537,4.36),.025)
+
+# SNR-125 trailer, lattice pedestal and service platforms.
+group('Neva_Trailer')
+box(2,0,.63,0,.53,.27,3.82,.05)
+for s in (-1,1):
+    box(0,s*.48,.74,0,.14,.18,2.54)
+    for z in (-1.45,1.45):
+        tube(2,(0,.43,z),(s*.88,.43,z),.082,n=12)
+        tube(4,(s*.75,.43,z),(s*1.03,.43,z),.43,n=24)
+        tube(1,(s*1.031,.43,z),(s*1.064,.43,z),.253,n=16)
+        tube(2,(s*1.066,.43,z),(s*1.118,.43,z),.107,n=12)
+        bar(1,(s*.28,.57,z),(s*.78,.47,z),.074)
+        if LOD==0:
+            for j in range(6):
+                a=j*pi/3
+                tube(3,(s*1.062,.43+.178*cos(a),z+.178*sin(a)),
+                     (s*1.085,.43+.178*cos(a),z+.178*sin(a)),.021,n=6)
+    for x,z in [(s*1.93,.11),(.17,s*1.99)]:
+        bar(0,(0,.63,0),(x,.32,z),.087)
+        cylinder(2,x,.26,z,.062,.5)
+        tube(1,(x,.015,z),(x,.15,z),.222,.105,16)
+    for w in (-1,1):
+        bar(2,(s*.53,.82,w*1.15),(s*.39,2.49,w*.43),.071)
+        bar(1,(s*.47,1.42,w*.91),(s*.39,2.45,-w*.44),.044)
+        bar(1,(s*.47,1.42,w*.91),(-s*.46,.82,w*1.15),.041)
+    bar(2,(s*.48,1.42,-.92),(s*.48,1.42,.92),.045)
+cylinder(2,0,1.63,0,.175,1.68,16)
+cylinder(0,0,2.49,0,.63,.24,24)
+# Braced running gear and a short drawbar, with no boarding ladder.
+for side in (-1,1):
+    bar(2,(side*.51,.69,-1.16),(0,.48,-2.29),.062)
+    for z in (-1.45,1.45):
+        box(2,side*.586,.68,z,.19,.15,.626,.04)
+        if LOD==0:
+            for j in range(24):
+                a=j*pi/12
+                bar(4,(side*.752,.43+.427*cos(a),z+.427*sin(a)),
+                      (side*1.028,.43+.427*cos(a+.065),z+.427*sin(a+.065)),.011)
+tube(2,(0,.48,-2.15),(0,.48,-2.45),.074,n=12)
+for h,r in [(.94,.32),(1.06,.26),(2.36,.41)]:
+    cylinder(2,0,h,0,r,.134,20)
+for side in (-1,1):
+    for w in (-1,1):
+        a,b=np.array((side*.53,.82,w*1.15)),np.array((side*.39,2.49,w*.43))
+        c=b*[1,1,-1]
+        for j in range(3):
+            t=j/3
+            if LOD!=2:bar(2,a*(1-t)+b*t,(a*[1,1,-1])*(1-t-1/3)+c*(t+1/3),.026)
+
+# Openwork underframe and two shallow lockers, independent of the yaw node.
+for s in (-1,1):
+    for k in (-1,1):
+        box(0,s*.457,.864,k*.705,.089,.092,1.396)
+        bar(2,(s*.45,.886,k*1.14),(s*.45,1.28,k*.27),.049)
+        if k>0:box(0,s*.457,1.29,0,.093,.069,1.718)
+    box(2,s*.60,1.12,-.86,.403,.675,.571,.043)
+    box(0,s*.805,1.123,-.863,.033,.602,.503)
+    box(1,s*.829,1.235,-.70,.022,.053,.092)
+    # Wider end pads with small hand wheels.
+    for x,z in [(s*1.93,.11),(.17,s*1.99)]:
+        cylinder(0,x,.388,z,.049,.46,10)
+        bar(1,(x-.118,.624,z),(x+.118,.624,z),.014)
+        cylinder(2,x,.023,z,.247,.037,16)
+    box(2,s*1.214,.427,.11,1.411,.063,.151)
+    box(0,s*1.20,.305,.11,1.433,.061,.137)
+    for k in range(6):
+        x=s*(.574+k*.236)
+        bar(0,(x,.302,.11),(x,.429,.11),.027)
+bar(2,(0,.538,-2.36),(0,.528,-2.83),.032)
+group('Neva_Platform')
+# Stepped central platform, thin open walkways and front box under the lip.
+side_prism(2,0,2.03,[(-1.06,.165),(-.806,-.129),(.74,-.129),(1.064,.11),(1.064,.28),(-1.06,.28)])
+box(0,0,.29,0,2.22,.066,2.25)
+box(2,0,.36,-.16,1.627,.108,1.10,.035)
+box(2,0,-.013,1.109,1.277,.46,.494,.027)
+box(0,0,-.017,1.366,1.214,.42,.038)
+for s in (-1,1):
+    # Sparse rails around thin gratings. Keep only one post at each turn.
+    x=s*1.58
+    for z in (-.938,.938):
+        box(2,s*1.268,.252,z,.704,.097,.073)
+        bar(2,(s*.91,-.054,z*.82),(s*1.532,.216,z),.038)
+        for t in (1.057,1.58):bar(2,(s*t,.263,z),(s*t,.882,z),.017)
+        for y in (.607,.872):bar(0,(s*1.057,y,z),(x,y,z),.014)
+    for y in (.606,.881,.28):bar(2,(x,y,-.943),(x,y,.943),.018)
+    for z in (-.357,.357):bar(2,(x,.268,z),(x,.882,z),.015)
+    if LOD==2:box(2,s*1.329,.289,0,.546,.039,1.843)
+    else:
+        for z in np.linspace(-.89,.89,detail(24,12,6)):
+            box(2,s*1.317,.303,z,.544,.039,detail(.045,.091,.126))
+    for j in range(4):
+        tube(4,(s*(.147+j*.215),.081,-1.053),(s*(.147+j*.215),.081,-1.071),.062,n=10)
+    # Pierced sides, two bearing collars and a narrow asymmetric back cabinet.
+    side_prism(0,s*.421,.166,[(-.54,.339),(.457,.339),(.223,2.196),(-.268,2.196)])
+    tube(2,(s*.39,2.06,0),(s*.62,2.06,0),.22,n=14)
+    tube(1,(s*.613,2.06,0),(s*.675,2.06,0),.146,n=14)
+    for j in range(6):
+        tube(4,(s*.493,.574+.216*j,.02),(s*.515,.574+.216*j,.02),.061,n=10)
+    bar(2,(s*.26,.36,-.933),(s*.43,1.61,-.23),.039)
+    bar(2,(s*.844,.04,1.019),(s*.811,-.394,1.479),.02)
+    bar(2,(s*.811,-.394,1.479),(0,-.394,1.479),.02)
+box(0,0,.973,-.098,.617,1.052,.68,.064)
+for j in range(5):box(2,0,.65+.12*j,-.454,.51,.047,.067)
+group('Neva_Antenna')
+# Swept side housings with recessed strips, separate spars and rear gussets.
+box(2,0,.243,-.041,.794,1.134,.966,.095)
+for s in (-1,1):
+    def slope(a,b,low,high,z0,z1,mat):
+        outline=[(s*(t+w),1.019-t+w) for t,w in [(a,low),(a,high),(b,high),(b,low)]]
+        prism(mat,[[(x,y,z) for x,y in outline] for z in (z0,z1)])
+    slope(.137,1.543,-.131,.158,-.716,.592,0)
+    slope(.163,1.527,.125,.211,-.64,.52,0)
+    slope(.185,1.559,-.174,-.114,-.632,.55,2)
+    slope(.133,1.611,-.124,.142,.57,.707,2)
+    slope(.11,1.585,-.108,.109,.683,.751,1)
+    slope(.153,1.532,-.046,.054,.736,.766,0)
+    for k in range(10):
+        t=.19+k*.138
+        slope(t,t+.066,-.129,-.052,.745,.779,2)
+    for z in (-.664,.543):
+        slope(.184,1.476,.176,.224,z-.029,z+.029,2)
+    if LOD!=2:
+        for t in (.215,1.47):
+            slope(t,t+.023,.2,.234,-.645,.523,0)
+    # Triangular casing, dark lower shelf and a structural lattice on the back.
+    prism(0,[[(s*.123,.686,z),(s*1.547,-.482,z),(s*.585,-.441,z),(s*.137,-.277,z)]
+             for z in (-.693,.384)])
+    for z in (-.731,.392):
+        bar(2,(s*.276,.54,z),(s*1.481,-.426,z),.05)
+        bar(2,(s*.197,-.32,z),(s*1.508,-.464,z),.044)
+    for j in range(4):
+        x=.327+j*.249
+        bar(1,(s*x,-.331,-.733),(s*(x+.205),.57-(x-.124)*.843,-.733),.032)
+    for x,y in ((.236,.51),(.595,.184),(.923,-.115)):
+        tube(2,(s*x,y,.44),(s*x,y,.793),.107,n=12)
+        tube(1,(s*x,y,.79),(s*x,y,.839),.071,n=12)
+        tube(4,(s*x,y,.833),(s*x,y,.862),.034,n=8)
+    for dz in (-.379,.25):
+        box(0,s*.484,.114,dz,.176,.244,.21,.023)
+# The lower assembly has one swept arm under the centre of the screen.
+# The shallow embossed cheek follows the same outline without a second spar.
+arm=[(.364,-.192),(.907,-.289),(1.603,-.548),(1.715,-.531),(1.829,-.409),
+     (1.94,-.522),(1.89,-.665),(1.737,-.736),(1.574,-.716),(.872,-.454),(.364,-.337)]
+side_prism(0,0,.217,arm)
+if LOD!=2:
+    side_prism(2,0,.225,[(.511,-.25),(.891,-.319),(1.615,-.589),(1.736,-.569),
+                          (1.817,-.499),(1.861,-.559),(1.721,-.674),(1.581,-.66),(.892,-.403),(.511,-.342)])
+side_prism(0,0,.347,[(1.698,-.575),(1.91,-.087),(2.14,-.193),(2.285,-.412),(2.148,-.738)])
+tube(0,(-.221,-.443,2.003),(.221,-.443,2.003),.255,n=24)
+for s in (-1,1):
+    tube(2,(s*.208,-.443,2.003),(s*.232,-.443,2.003),.208,n=22)
+    tube(1,(s*.227,-.443,2.003),(s*.247,-.443,2.003),.178,n=22)
+    tube(2,(s*.241,-.443,2.003),(s*.271,-.443,2.003),.121,n=18)
+    tube(0,(s*.261,-.443,2.003),(s*.297,-.443,2.003),.089,n=18)
+    if LOD!=2:
+        for i in range(8):
+            a=i*pi/4
+            y,z=-.443+.149*cos(a),2.003+.149*sin(a)
+            tube(2,(s*.244,y,z),(s*.256,y,z),.014,n=6)
+        for z,y in ((1.914,-.123),(2.116,-.203)):
+            tube(0,(s*.081,y,z),(s*.183,y,z),.047,n=9)
+            tube(2,(s*.176,y,z),(s*.195,y,z),.019,n=8)
+# Concave lower screen.
+for a,b in zip(np.linspace(-.47,.47,13),np.linspace(-.47,.47,13)[1:]):
+    def screen(x,y):return np.array([x,y,.898+.453*x*x-.122*y])
+    q=[screen(x,y) for x,y in ((a,-.319),(b,-.319),(b,.394),(a,.394))]
+    face(0,q,(0,0,1));face(2,[u-[0,0,.028] for u in q],(0,0,-1))
+    for v in (-.319,.394):bar(2,screen(a,v),screen(b,v),.018)
+box(2,0,.991,-.155,.459,.638,.382,.036)
+box(0,0,.625,-.773,1.021,.319,.433,.039)
+# Tilt the curved upper face into a diamond and run the open truss above its centre.
+def neva_panel(u,v):
+    a=pi*.242
+    y=.775*u*sin(a)+.64*v*cos(a)
+    return np.array([.775*u*cos(a)-.64*v*sin(a),1.626+.83*y+.138*u*u,
+        .134+.282*u*u-.556*y])
+xs=np.linspace(-1,1,detail(19,11,7))
+ys=np.linspace(-1,1,detail(7,4,3))
+thick=np.array([0,0,.076])
+for x0,x1 in zip(xs,xs[1:]):
+    for y0,y1 in zip(ys,ys[1:]):
+        q=[neva_panel(x,y) for x,y in [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]]
+        face(1,q,(-.2,.26,1));face(2,[p-thick for p in q],(.2,-.26,-1))
+    for v in (-1,1):
+        a,b=neva_panel(x0,v),neva_panel(x1,v)
+        face(0,[a,b,b-thick,a-thick],(-v,v,0))
+        bar(0,a,b,.023)
+for s in (-1,1):
+    for a,b in zip(ys,ys[1:]):
+        p,q=neva_panel(s,a),neva_panel(s,b)
+        face(0,[p,q,q-thick,p-thick],(s,s,0))
+    bar(2,neva_panel(s*.68,-.58)-thick,(s*.197,.91,-.25),.061)
+for x0,x1 in zip(xs,xs[1:]):
+    if LOD!=2:
+        for v in (-.78,-.37,.04,.45,.86):
+            bar(2,neva_panel(x0,v)-thick,neva_panel(x1,v)-thick,.026)
+if LOD!=2:
+    for u in np.linspace(-1,1,10):
+        bar(2,neva_panel(u,-.97)-thick,neva_panel(u,.97)-thick,.027)
+def boom(i,t):
+    foot=neva_panel([.024,.362,.063][i],[1.,1.,.844][i])
+    # Wide footplate on the rim, tapering to a short cap.
+    return foot*(1-t)+np.array([-.31+.029*(i-1),2.862,1.16])*t+[0,.123*sin(t*pi),0]
+for k in range(3):
+    for t in np.arange(4)/4:
+        bar(2,boom(k,t),boom(k,t+.25),.018)
+        if LOD!=2:
+            bar(2,boom(k,t),boom((k+1)%3,t+.25),.012)
+            bar(2,boom(k,t),boom((k+1)%3,t),.013)
+tube(2,(-.31,2.879,1.18),(-.275,2.681,1.025),.066,.136,12)
+tube(4,(-.276,2.687,1.029),(-.27,2.663,1.009),.123,n=12)
+
+
+group('ST_Hull')
+def st_section(z,bottom,top,base,shoulder):
+    return [(x,y,z) for x,y in [(-base,bottom),(base,bottom),(shoulder,1.08),
+                                  (shoulder,top-.12),(shoulder-.19,top),
+                                  (-shoulder+.19,top),(-shoulder,top-.12),(-shoulder,1.08)]]
+prism(0,[st_section(*a) for a in [(-3.392,.62,1.78,.78,1.12),(-3.14,.36,1.90,.84,1.18),
+        (1.51,.36,1.90,.84,1.18),(2.21,.36,1.56,.84,1.15),
+        (2.91,.54,1.40,.79,1.06),(3.425,1.02,1.27,.68,.94)]])
+box(2,0,.775,-.10,1.86,.634,5.74,.07)
+# Broad, inclined nose plate.
+def st_panel(x,y,z,w,d,h,fall,m):
+    v=np.array((0,-fall,1));up=unit([0,1,fall])
+    prism(m,[[np.array((x+xx,y,z))+v*zz+up*dy for xx,zz in
+              [(-w/2,-d/2),(w/2,-d/2),(w/2,d/2),(-w/2,d/2)]] for dy in (0,h)])
+st_panel(0,1.405,2.898,1.48,.77,.033,.23,1)
+st_panel(0,1.431,2.897,1.39,.69,.018,.23,0)
+box(2,0,1.145,3.432,1.558,.144,.018)
+box(0,0,1.145,detail(3.444,3.444,3.446),1.516,.121,detail(.004,.004,.008))
+for x in np.linspace(-.605,.605,5):box(2,x,1.16,3.449,.065,.028,.002)
+for s in (-1,1):
+    box(0,s*1.142,1.131,-.085,.566,.142,6.12,.032)
+    box(0,s*1.215,1.412,-1.071,.39,.513,3.938,.068)
+    box(2,s*1.224,1.703,-.976,.336,.067,3.868,.023)
+    for z in (-2.67,-1.68,-.58,.44):
+        box(2,s*1.407,1.403,z,.031,.432,.841,.03)
+        box(0,s*1.421,1.409,z,.008,.38,.799,.018)
+        if LOD!=2:box(1,s*1.416,1.617,z,.015,.045,.153)
+    side_prism(0,s*1.208,.42,[(.85,1.16),(2.99,1.16),(2.74,1.36),(.86,1.64)])
+    side_prism(2,s*1.187,.466,[(-3.402,.728),(-3.134,1.20),(-3.01,1.18),(-3.311,.69)])
+    # Windshields, hoods and roof covers.
+    st_panel(s*.561,1.739,1.872,.746,.446,.044,.486,2)
+    st_panel(s*.561,1.782,1.888,.642,.354,.019,.486,7)
+    box(0,s*.56,1.927,1.696,.754,.058,.19,.015)
+    for dx in (-.354,.354):
+        bar(2,(s*.56+dx,1.93,1.67),(s*.56+dx,1.684,2.126),.031)
+    cylinder(2,s*.571,1.932,1.028,.393,.069,24)
+    cylinder(0,s*.571,1.987,1.028,.362,.057,24)
+    box(1,s*.571,2.022,1.244,.219,.039,.037)
+    for x in (.46,.647):
+        box(2,s*x,2.046,.859,.16,.077,.106)
+        box(7,s*x,2.045,.918,.131,.056,.016)
+    # Circular headlamps and guards.
+    x=s*1.144
+    box(2,x,1.369,2.527,.338,.22,.271,.055)
+    tube(2,(x,1.464,2.486),(x,1.464,2.635),.157,n=18)
+    tube(6,(x,1.464,2.631),(x,1.464,2.659),.12,n=16)
+    tube(5,(x,1.464,2.658),(x,1.464,2.686),.104,.082,n=16)
+    for k in (-1,1):
+        a=(x+.17*k,1.39,2.71);b=(x+.17*k,1.615,2.71)
+        bar(2,a,b,.012);bar(2,b,(b[0],1.62,2.49),.013)
+    bar(2,(x-.17,1.615,2.71),(x+.17,1.615,2.71),.012)
+    if LOD==0:
+        bar(2,(x,1.335,2.706),(x,1.60,2.706),.009)
+        bar(2,(x-.16,1.47,2.706),(x+.16,1.47,2.706),.009)
+    # Side and rear service panels.
+    box(2,s*1.181,1.635,1.468,.05,.106,.315,.019)
+    box(7,s*1.212,1.639,1.468,.016,.063,.272,.017)
+    box(2,s*.459,1.197,-3.42,.865,.919,.046,.09)
+    box(0,s*.459,1.201,-3.443,.796,.85,.005,.071)
+    box(2,s*.302,1.428,-3.445,.164,.062,.006)
+    box(1,s*.302,1.428,-3.4485,.135,.022,.003)
+    tube(2,(s*.706,1.28,-3.409),(s*.706,1.28,-3.45),.073,n=12)
+    box(2,s*1.04,1.319,-3.397,.185,.294,.026)
+    for h in (.936,1.475):
+        bar(2,(s*.85,h,-3.44),(s*.951,h,-3.44),.01)
+    box(2,s*.46,1.662,-3.431,.25,.083,.025)
+    box(2,s*.794,1.915,-2.613,.566,.038,.766)
+    for z in (-2.99,-2.254):
+        bar(2,(s*1.087,1.928,z),(s*1.087,2.043,z),.023)
+        bar(2,(s*1.087,2.043,z),(s*.663,2.043,z),.022)
+    bar(2,(s*1.087,2.043,-2.99),(s*1.087,2.043,-2.254),.022)
+    box(2,s*.837,1.91,.142,.25,.032,.822)
+    for z in np.linspace(-.19,.47,detail(15,9,3)):
+        box(0,s*.837,1.934,z,.251,.027,.024)
+    tube(2,(s*.58,.832,3.116),(s*.58,.931,3.30),.058,n=10)
+    if LOD!=2:
+        for i in range(8):
+            box(0,s*.794,1.948,-2.96+i*.094,.557,.02,.031)
+box(2,0,1.909,.07,1.19,.031,1.111)
+box(0,0,1.934,.07,1.137,.029,1.035)
+for s in (-1,1):bar(1,(s*.521,1.95,-.391),(-s*.521,1.95,.524),.019 if s>0 else .015)
+# Tracks use a continuous silhouette at every LOD. Individual pads and hubs fade at distance.
+def st_belt(s):
+    contour=[(-2.87,.72),(-2.16,.403),(2.16,.403),(2.87,.72)]
+    rings=[]
+    for j,c in enumerate(contour):
+        def normal(a,b):
+            dz,dy=np.subtract(b,a)
+            return np.arctan2(-dz,dy)
+        a=normal(contour[j-1],c);b=normal(c,contour[(j+1)%4])
+        while b<a:b+=2*pi
+        for t in np.linspace(a,b,detail(14,8,4)):
+            rings.append((np.array(c),np.array((cos(t),sin(t)))))
+    def corner(i,r,x):
+        (z,y)=rings[i][0]+rings[i][1]*r
+        return np.array([s*x,y,z])
+    outer=detail(.390,.403,.403)
+    for i in range(len(rings)):
+        j=(i+1)%len(rings)
+        for x,m in [(.908,-1),(1.392,1)]:
+            face(4,[corner(i,outer,x),corner(i,.346,x),corner(j,.346,x),corner(j,outer,x)],(s*m,0,0))
+        v=rings[i][1]+rings[j][1]
+        for r,q in [(outer,1),(.346,-1)]:
+            face(4,[corner(i,r,.908),corner(i,r,1.392),corner(j,r,1.392),corner(j,r,.908)],(0,v[1]*q,v[0]*q))
+        if LOD==0:
+            a=corner(i,outer,1.15);b=corner(j,outer,1.15)
+            n=max(1,int(round(np.linalg.norm(b-a)/.153)))
+            for k in range(n):
+                e=a+(b-a)*((k+.16)/n);f=a+(b-a)*((k+.84)/n)
+                rise=unit([0,v[1],v[0]])*.013
+                prism(3,[[u+[q,0,0]+h for u,q in [(e,-.235),(f,-.235),(f,.235),(e,.235)]] for h in (-rise*.47,rise)])
+    for i,z in enumerate([-2.87]+list(np.linspace(-2.1,2.1,6))+[2.87]):
+        y=.72 if i in (0,7) else .403
+        def wheel(m,a,b,r,n=18):tube(m,(s*a,y,z),(s*b,y,z),r,n=n)
+        wheel(4,.856,1.329,.342)
+        wheel(2,1.321,1.36,.31)
+        wheel(0,1.355,1.376,.267)
+        wheel(2,1.372,1.402,.106,12)
+        wheel(1,1.40,1.412,.074,12)
+        if LOD==0:
+            for a in np.arange(8)*pi/4:
+                p=(0,cos(a),sin(a))
+                bar(1,np.array([s*1.375,y,z])+np.multiply(p,.104),
+                    np.array([s*1.375,y,z])+np.multiply(p,.244),.018)
+                tube(2,(s*1.371,y+.196*cos(a+.39),z+.196*sin(a+.39)),
+                     (s*1.384,y+.196*cos(a+.39),z+.196*sin(a+.39)),.032,n=6)
+for s in (-1,1):st_belt(s)
+cylinder(2,0,1.926,-1.338,.608,.052,28)
+
+group('ST_Cabin')
+cylinder(0,0,.048,0,.557,.104,26)
+side_prism(0,0,.713,[(-.454,.08),(.646,.08),(.63,.237),(.214,.741),(.195,1.436),(-.273,1.436),(-.443,.345)])
+st_panel(0,.468,.457,.668,.391,.046,1.205,2)
+st_panel(0,.494,.482,.599,.336,.024,1.205,7)
+for dx in (-.111,.111):bar(2,(dx,.297,.676),(dx,.723,.319),.012)
+for side in (-1,1):
+    x=side*.363
+    side_prism(2,x,.052,[(-.33,.16),(.39,.16),(.193,.636),(-.084,1.151),(-.289,.416)])
+    bar(1,(x,.499,-.271),(x,1.289,-.274),.025)
+    box(2,side*.369,.703,-.137,.036,.406,.39,.024)
+    box(0,side*.390,.705,-.14,.012,.356,.334)
+    tube(2,(0,1.417,0),(side*.493,1.417,0),.132,n=15)
+box(2,0,1.035,.199,.403,.368,.073,.018)
+box(0,0,1.035,.241,.36,.33,.017)
+box(2,0,.37,-.435,.444,.433,.11,.041)
+box(0,0,.366,-.495,.387,.362,.022,.021)
+group('ST_Rack')
+# The centre pivot stops at the inner side of each box.
+tube(2,(-.454,0,0),(.454,0,0),.107,n=14)
+def st_ring(x,z0,z1,outer,inner,material,liner):
+    # Square extrusion with a real inner skin and annular end faces.
+    for i in range(4):
+        a,b=((1,0),(0,1),(-1,0),(0,-1))[i]
+        def edge(r,z):
+            return [(x+a*r-s*b*r,b*r+s*a*r,z) for s in (-1,1)]
+        for rad,sign,mat in [(outer,1,material),(inner,-1,liner)]:
+            face(mat,edge(rad,z0)+edge(rad,z1)[::-1],(sign*a,sign*b,0))
+        for z,sign in [(z0,-1),(z1,1)]:
+            face(material,edge(outer,z)+edge(inner,z)[::-1],(0,0,sign))
+def st_lining(x,sign):
+    # Each side of the mouth has a bevel and a short silver return.
+    for a,b in [(1,0),(0,1),(-1,0),(0,-1)]:
+        def point(u,r,z):
+            return (x+a*r-b*u,b*r+a*u,sign*z)
+        def band(w0,r0,z0,w1,r1,z1,mat):
+            face(mat,[point(-w0,r0,z0),point(w0,r0,z0),point(w1,r1,z1),point(-w1,r1,z1)],(-a,-b,sign*.15))
+        band(.171,.178,1.228,.092,.112,1.173,11)
+        band(.092,.112,1.173,.085,.107,1.151,6)
+        band(.085,.107,1.151,.085,.107,1.012,4)
+        for k in (-1,1):
+            face(4,[point(k*.171,.178,1.228),point(k*.092,.112,1.173),point(k*.092,.18,1.018)],(-a,-b,sign*.45))
+for side in (-1,1):
+    box(2,side*.84,.229,0,.901,.068,.603,.018)
+    box(0,side*.84,.31,-.02,.441,.122,.439,.018)
+    for x in (side*.617,side*1.059):
+        st_ring(x,-1.23,1.23,.191,.179,2,4)
+        for k in (-1,1):
+            for q in (-1,1):
+                box(0,x+k*.193,q*.193,0,.029,.029,2.426,.008)
+        for z in np.linspace(-1.219,1.219,detail(9,7,3)):
+            st_ring(x,z-.0175,z+.0175,.2145,.186,0,2)
+            if LOD!=2:
+                for k in (-1,1):
+                    for q in (-1,1):
+                        bar(1,(x+k*.142,q*.192,z+.019),(x+k*.195,q*.141,z+.019),.012)
+        for sign in (-1,1):
+            st_lining(x,sign)
+        if LOD==0:
+            for z in (-.68,.64):
+                box(0,x,.207,z,.103,.038,.158,.014)
+                box(2,x,.227,z,.063,.016,.088)
+    box(2,side*1.281,0,.714,.078,.147,.206,.014)
+    box(0,side*1.324,.005,.712,.02,.119,.162,.01)
+    box(0,side*.848,-.237,0,.888,.069,.466)
+    for q in (-1,1):bar(2,(side*.81,.259,q*.196),(side*.81,.412,q*.196),.021)
+    bar(2,(side*.81,.412,-.196),(side*.81,.412,.196),.021)
+
+# Solid shallow center dish and cruciform braces.
+def st_saucer():
+    seg=detail(48,24,12)
+    def pt(i,r):
+        a=2*pi*i/seg
+        return np.array([r*cos(a),.156+r*sin(a),.21+.171*(r/.324)**2])
+    for i in range(seg):
+        for r1,r2 in zip([.0,.084,.162,.243],[.084,.162,.243,.324]):
+            quad=[pt(i,r1),pt(i,r2),pt(i+1,r2),pt(i+1,r1)]
+            face(0,quad,(0,0,1));face(2,[x-[0,0,.014] for x in quad],(0,0,-1))
+        bar(2,pt(i,.324),pt(i+1,.324),.012)
+    for j in range(4):bar(2,pt((2*j+1)*seg//8,.316),(0,.156,.356),.014)
+    tube(2,(0,.156,.132),(0,.156,.236),.11,n=13)
+    tube(1,(0,.156,.329),(0,.156,.389),.059,n=13)
+st_saucer()
+box(0,0,.112,.069,.243,.33,.199,.044)
+box(2,0,.487,.331,.074,.088,detail(.14,.14,.18))
+group('ST_Lid')
+box(0,0,0,0,.426,.426,.046,.014)
+box(2,0,0,.026,.363,.363,.012)
+box(0,0,0,.036,.333,.333,.012)
+for s in (-1,1):
+    bar(1,(-.185,-s*.185,.048),(.185,s*.185,.048),.018)
+tube(2,(0,0,.035),(0,0,.068),.042,n=10)
+# The rear end plate is on the same display node as the front lid.
+box(2,0,0,-2.51,.403,.403,.031,.023)
+tube(4,(0,0,-2.521),(0,0,-2.539),.089,n=14)
+if LOD==0:
+    for a in np.arange(8)*pi/4:
+        xx=.144*cos(a);yy=.144*sin(a)
+        tube(1,(xx,yy,-2.524),(xx,yy,-2.535),.014,n=6)
+group('ST_Round')
+# Olive display paint, satin band and graphite trim.
+profile=[(-1.095,.055),(-1.062,.06),(-.922,.06),(-.41,.06),(-.064,.06),(-.042,.06),
+         (.222,.06),(.56,.06),(.919,.06),(.989,.059),(1.022,.058),
+         (1.049,.054),(1.075,.045),(1.093,.029),(1.10,.009)]
+revolved_body(profile,[2,0,0,0,6,5,0,0,0,2,1,4,4,4],cap_tail=False)
+recessed_exhaust(-1.095,.055,.058,-1.036,.051)
+for z in (-1.053,-.414,-.062,.224,.948,1.019):
+    tube(2 if z<-.42 or z>.93 else 6,(0,0,z-.004),(0,0,z+.004),.062,n=36)
+# The local nose is +Z. Large trapezoids and tip tabs are at the rear.
+# Half-turn about each radial mounting line. The thickness is symmetric.
+front_outline=[(.052,.697),(.131,.891),(.132,.919),(.053,.914)]
+front_axis=(min(z for r,z in front_outline)+max(z for r,z in front_outline))*.5
+def flip_front(z):return 2*front_axis-z
+neva_fins([(r,flip_front(z)) for r,z in front_outline],4,.0035)
+neva_fins([(.054,-.855),(.20,-.865),(.198,-.73),(.055,-.59)],0,.0045)
+for k in range(4):
+    a=pi*.25+k*pi/2
+    def vane(r,z):return (r*cos(a),r*sin(a),z)
+    bar(2,vane(.058,-.885),vane(.058,-.554),.008)
+    bar(4,vane(.056,-1.007),vane(.123,-1.007),.008)
+    if LOD!=2:
+        bar(2,vane(.053,flip_front(.917)),vane(.055,flip_front(.668)),.007)
+        bar(6,vane(.191,-.862),vane(.191,-.729),.004)
+for s in (-1,1):
+    for z in (.356,.389):
+        tube(4,(s*.056,0,z),(s*.063,0,z),.012,n=8)
+    if LOD==0:
+        box(2,s*.06,0,flip_front(.854),.004,.014,.101)
+        box(6,s*.059,-.014,-.55,.005,.011,.078)
+
+# Mobile search unit. The stock truck, cargo bed and damage rig stay in the game.
+# The separate yaw mesh measures 4.55 by 7.60 in its native Unity axes.
+group('TPS_Deck')
+box(2,0,.104,0,2.38,.208,4.52,.045)
+for s in (-1,1):
+    box(1,s*1.013,.018,0,.128,.136,4.40,.018)
+    box(0,s*1.087,.251,0,.158,.121,4.38,.023)
+    for z in (-1.84,-.63,.65,1.88):
+        bar(2,(s*1.18,.138,z-.097),(s*1.18,.141,z+.097),.037)
+    for z in (-1.55,1.55):
+        box(0,s*.479,.492,z,.918,.562,1.074,.039)
+        box(2,s*.498,.522,z+.542*(1 if z>0 else -1),.769,.368,.028,.027)
+        box(1,s*.498,.522,z+.561*(1 if z>0 else -1),.712,.319,.026,.018)
+        if LOD!=2:
+            for i in range(6):
+                box(4,s*.945,.387+.043*i,z,.023,.019,.736,.004)
+            bar(2,(s*.644,.647,z+np.sign(z)*.589),(s*.356,.647,z+np.sign(z)*.589),.014)
+for z in (-.806,.806):
+    box(1,0,.434,z,1.96,.417,.218,.019)
+    box(0,0,.657,z,2.015,.057,.276,.011)
+for x in (-.768,.768):
+    box(0,x,.434,0,.208,.427,1.402,.024)
+    for z in (-.51,-.17,.17,.51):
+        tube(4,(x,.415,z),(x+np.sign(x)*.111,.415,z),.086,n=12)
+cylinder(2,0,.443,0,.657,.482,28)
+cylinder(1,0,.714,0,.923,.116,30)
+cylinder(4,0,.802,0,.781,.077,30)
+cylinder(2,0,.875,0,.833,.082,28)
+if not LOD:
+    for a in np.arange(20)*pi/10:
+        cylinder(6,.878*cos(a),.784,.878*sin(a),.024,.029,6)
+group('TPS_Array')
+# Turntable, cheek plates and two access panels.
+box(2,0,.106,0,1.762,.212,1.09,.038)
+box(0,0,.367,-.046,1.826,.406,.82,.055)
+for s in (-1,1):
+    box(1,s*.437,.38,.38,.813,.336,.054,.032)
+    box(0,s*.437,.38,.415,.754,.294,.033,.026)
+    tube(2,(s*.797,.393,-.071),(s*.97,.393,-.071),.163,n=16)
+    tube(1,(s*.956,.393,-.071),(s*.997,.393,-.071),.12,n=16)
+    box(2,s*.62,.657,-.079,.242,.292,.383,.033)
+    if LOD!=2:
+        for xx in (.108,.763):
+            for y in (.282,.48):
+                tube(4,(s*xx,y,.423),(s*xx,y,.442),.014,n=6)
+# Tilt the main leaf as a rigid mesh. Leave the pedestal, head and
+# uprights in their own level frame, sharing one yaw pivot at every LOD.
+tilt=10*pi/180
+ct,st=cos(tilt),sin(tilt)
+def tps_back(v,point=True):
+    x,y,z=v
+    if point:y-=.66
+    return (x,y*ct+z*st+(.66 if point else 0),z*ct-y*st+(.23 if point else 0))
+def tps_start():
+    return {i:len(seq) for i,seq in faces.items()}
+def tps_bake(start,transform):
+    for i,seq in faces.items():
+        for j in range(start.get(i,0),len(seq)):
+            seq[j]=[(transform(p,True),transform(n,False),uv) for p,n,uv in seq[j]]
+leaf=tps_start()
+# Deep backing with shadow gap, two rows of rear covers and cooling fins.
+box(4,0,3.151,-.14,1.87,4.883,.471,.061)
+box(2,0,3.204,-.402,1.743,4.764,.082,.036)
+for s in (-1,1):
+    for j in range(5):
+        h=1.316+.929*j
+        box(0,s*.431,h,-.463,.826,.894,.071,.036)
+        box(1,s*.431,h,-.512,.737,.779,.045,.02)
+        if not LOD:
+            bar(2,(s*.27,h+.294,-.559),(s*.61,h+.294,-.559),.021)
+            for i in range(7):
+                box(4,s*.431,h-.258+.046*i,-.542,.515,.019,.022)
+    box(2,s*.984,3.143,-.115,.091,4.973,.369,.013)
+    box(0,s*1.976,3.166,-.02,.067,5.032,.22,.012)
+    bar(2,(s*.86,.286,-.138),(s*1.981,.716,-.113),.023)
+    bar(1,(s*.898,.349,-.349),(s*1.974,3.646,-.107),.031)
+    if LOD!=2:
+        for j in range(6):
+            bar(2,(s*.873,.879+.895*j,-.238),(s*1.978,.949+.895*j,-.112),.019)
+# Horizontal slats and raised lips. Open outer bays preserve the silhouette.
+for x in (-1.42,0,1.42):
+    box(2,x,3.181,.097,.046,4.981,.062)
+rows=detail(58,38,19)
+for j in range(rows):
+    y=.723+4.942*j/(rows-1)
+    box(2,0,y,.163,4.126,detail(.045,.074,.164),.213,.009)
+    if not LOD:
+        box(1,0,y+.016,.274,4.114,.016,.026)
+        for x in (-1.046,0,1.046):
+            box(4,x,y,.285,.027,.039,.023)
+for s in (-1,1):
+    box(2,s*2.08,3.197,.141,.04,5.045,.088)
+    for y in (.668,5.733):box(1,s*1.035,y,.028,2.068,.068,.265,.009)
+    box(1,s*2.18,5.635,.024,.19,.051,.081)
+    box(2,s*2.22,5.594,.035,.092,.084,.093)
+if LOD!=2:
+    for y in np.linspace(5.027,5.538,7):
+        bar(2,(-2.075,y,.192),(-2.258,y,.143),.012)
+    bar(2,(-2.256,5.02,.142),(-2.256,5.627,.142),.016)
+
+# Narrow outer ribs provide the rear mounting surfaces.
+for s in (-1,1):
+    box(1,s*.91,3.126,-.377,.108,4.76,.175,.012)
+    box(0,s*.914,3.953,-.486,.134,.391,.181,.019)
+    box(2,s*.915,3.953,-.598,.096,.245,.113,.02)
+tps_bake(leaf,tps_back)
+# The rear yoke, deck and both upper pins turn with the panel.
+box(2,0,.135,-1.693,1.98,.178,.182,.027)
+for s in (-1,1):
+    box(1,s*.813,.129,-1.068,.165,.161,1.394,.021)
+    box(0,s*.883,.245,-1.678,.213,.134,.222,.017)
+    bar(2,(s*.203,.122,-.43),(s*.793,.138,-1.591),.04)
+    lower=np.array([s*.888,.329,-1.69])
+    upper=np.array(tps_back((s*.913,3.953,-.638)))
+    v=upper-lower
+    tube(1,lower,upper,.076,.067,n=16)
+    for pin in (lower,upper):
+        tube(2,pin-(.127,0,0),pin+(.127,0,0),.098,n=14)
+        if LOD!=2:
+            tube(0,pin-(.145,0,0),pin+(.145,0,0),.061,n=12)
+    for t in (.055,.8,.93):
+        tube(0,lower+v*(t-.011),lower+v*(t+.011),.086,n=12)
+    mid=lower+.454*v
+    bar(1,mid,tps_back((s*.909,2.411,-.41)),.03)
+    bar(2,mid+v*.148,tps_back((s*.906,2.411,-.436)),.018)
+    if LOD!=2:
+        bar(2,mid+v*.151,tps_back((s*.901,2.95,-.415)),.015)
+        if s==1:bar(2,mid+v*.15,mid+v*.15+(-1.78,0,0),.011)
+        box(0,s*.829,.313,-.528,.093,.233,.208,.016)
+    # Headers connect the tilted panel to the level upper grille.
+    box(1,s*1.201,5.785,-.673,.094,.267,.119,.017)
+    box(0,s*1.201,5.853,-.689,.131,.086,.143,.01)
+    box(2,s*.466,5.783,-.704,.092,.257,.153,.008)
+    bar(1,(s*.46,5.864,-.727),(s*.774,5.529,-.902),.036)
+box(2,0,.21,-1.04,.44,.12,.828,.012)
+box(1,0,5.784,-.749,.226,.261,.219,.028)
+head=tps_start()
+# Open top frame and the paired whips.
+for y in (5.927,6.491):
+    box(2,0,y,-.017,3.647,.051,.125)
+box(1,0,6.206,-.024,3.623,.065,.114)
+for x in np.linspace(-1.789,1.789,7):
+    box(2,x,6.214,.04,.038,.541,.058)
+for x in np.linspace(-1.752,1.752,detail(84,42,18)):
+    box(4,x,6.209,-.035,detail(.013,.029,.063),.52,.026)
+for x in (-.952,.952):
+    cylinder(2,x,6.54,-.022,.052,.086,9)
+    tube(2,(x,6.548,-.022),(x,7.60,-.022),detail(.016,.022,.03),.009,n=7)
+
+tps_bake(head,lambda p,point:(p[0],p[1],p[2]-.657) if point else p)
+
+# ADATS. All moving groups have a common forward (+Z) axis at rest.
+group('AD_Hull')
+def ad_side(m,x,w,outline):
+    prism(m,[[(u,y,z) for z,y in outline] for u in (x-w/2,x+w/2)])
+def ad_tracks(s):
+    # A continuous loop with individual pads only in the close model.
+    points=[(-1.87,.556),(-1.19,.322),(1.19,.322),(1.87,.556)]
+    path=[]
+    for i,p in enumerate(points):
+        def normal(a,b):
+            z,y=np.subtract(b,a)
+            return np.arctan2(-z,y)
+        a=normal(points[i-1],p);b=normal(p,points[(i+1)%4])
+        while b<a:b+=2*pi
+        for t in np.linspace(a,b,detail(13,7,4)):path.append((np.array(p),np.array((cos(t),sin(t)))))
+    def pos(i,r,x):
+        z,y=path[i][0]+path[i][1]*r
+        return np.array([s*x,y,z])
+    outer=detail(.311,.322,.322)
+    for i in range(len(path)):
+        j=(i+1)%len(path)
+        v=path[i][1]+path[j][1];v=unit([0,v[1],v[0]])
+        for x,m in [(.864,-1),(1.282,1)]:
+            face(4,[pos(i,outer,x),pos(i,.282,x),pos(j,.282,x),pos(j,outer,x)],(s*m,0,0))
+        for r,q in [(outer,1),(.282,-1)]:
+            face(4,[pos(i,r,.864),pos(i,r,1.282),pos(j,r,1.282),pos(j,r,.864)],v*q)
+        if LOD==0:
+            a=pos(i,outer,1.073);b=pos(j,outer,1.073)
+            n=max(1,int(round(np.linalg.norm(b-a)/.119)))
+            for k in range(n):
+                e=a+(b-a)*((k+.09)/n);f=a+(b-a)*((k+.91)/n)
+                prism(3,[[u+[q,0,0]+h*v for u,q in [(e,-.222),(f,-.222),(f,.222),(e,.222)]] for h in (-.005,.011)])
+    for i,z in enumerate([-1.87,-1.19,-.595,0,.595,1.19,1.87]):
+        end=i in (0,6);y=.556 if end else .322
+        def disk(m,a,b,r):tube(m,(s*a,y,z),(s*b,y,z),r,n=14)
+        disk(4,.819,1.225,.279)
+        disk(2,1.218,1.248,.259 if end else .228)
+        disk(0 if not end else 4,1.246,1.255,.204)
+        disk(1,1.25,1.283,.078)
+        if LOD<2:
+            disk(2,1.28,1.298,.047)
+            for a in np.arange(8)*pi/4:
+                p=np.array((s*1.262,y,z));d=np.array((0,cos(a),sin(a)))
+                if end:bar(1,p+d*.067,p+d*.23,.017)
+                elif not LOD:bar(3,p+d*.145-[s*.012,0,0],p+d*.145+[s*.006,0,0],.014)
+ad_side(2,0,1.72,[(-2.31,.86),(-1.83,.324),(1.91,.324),(2.35,.817),(2.29,1.095),(-2.29,1.095)])
+ad_side(0,0,2.54,[(-2.39,1.803),(-2.23,.936),(2.405,.936),(2.405,1.18),(2.22,1.446),(1.49,1.803)])
+box(1,0,1.801,-.438,2.605,.038,3.892)
+box(2,0,1.18,-2.337,1.695,1.122,.16,.11)
+box(0,0,1.18,-2.404,1.602,1.054,.092,.084)
+box(1,0,1.23,-2.435,.73,.756,.025,.048)
+box(2,0,1.32,-2.44,.46,.184,.019)
+box(0,0,1.18,2.362,1.746,.427,.121,.053)
+box(1,0,.897,2.31,2.70,.163,.248,.021)
+for s in (-1,1):
+    ad_tracks(s)
+    ad_side(0,s*1.223,.162,[(-2.41,1.78),(-2.252,.912),(2.37,.912),(2.37,1.106),(1.475,1.78)])
+    for l,r in [(-2.295,-.508),(-.49,1.29)]:
+        corners=[(s*1.336,y,z) for y,z in [(.988,l+.092),(.988,r),(1.724,r-.144),(1.724,l)]]
+        if LOD<2:
+            face(9,corners,(s,0,0),mapped=[(.02,.02),(.98,.02),(.98,.98),(.02,.98)])
+            for j in range(4):bar(2,corners[j-1],corners[j],.014)
+    box(2,s*1.13,1.135,2.303,.412,.267,.265,.042)
+    for x,m in [(1.215,5),(1.025,7)]:
+        tube(4,(s*x,1.137,2.42),(s*x,1.137,2.441),.082)
+        tube(m,(s*x,1.137,2.439),(s*x,1.137,2.45),.059)
+    box(2,s*1.071,1.577,-2.341,.251,.211,.167,.034)
+    box(7,s*1.071,1.589,-2.407,.136,.064,.043)
+    box(0,s*1.054,1.137,-2.32,.314,.54,.22,.07)
+    box(2,s*.52,1.831,-1.931,.826,.033,.541)
+    box(2,s*.453,1.839,1.127,.71,.041,.556)
+    if LOD<2:
+        for i in range(detail(16,8,1)):
+            box(1,s*.453,1.864,.877+i*.5/detail(15,7,1),.638,.012,.014)
+        for i in range(5):box(1,s*.775,1.33+i*.042,2.344-i*.039,.618,.024,.145)
+        for z in (-1.87,-1.49,.62,1.19):
+            bar(1,(s*1.178,1.836,z-.08),(s*1.178,1.836,z+.08),.018)
+        for y in (.774,1.312,1.646):box(2,s*.72,y,-2.432,.142,.066,.033)
+        bar(2,(s*.61,.79,2.3),(s*.61,.593,2.203),.031)
+        bar(2,(s*.61,.593,2.203),(s*.51,.74,2.28),.032)
+        bar(3,(s*.286,1.104,-2.442),(s*.11,1.18,-2.442),.008)
+        for i in range(3):box(2,s*1.33,1.135+.09*i,1.647-.037*i,.038,.024,.401)
+    if not LOD:
+        for i in range(8):
+            z=1.51+i*.087
+            cylinder(1,s*.34,1.81-(z-1.49)*.489,z,.019,.032,6)
+        for i in range(4):
+            x=s*(.53+i*.121)
+            tube(2,(x,1.055,2.36),(x,1.169,2.405),.049)
+cylinder(0,-.911,1.852,1.005,.276,.069)
+box(3,-.911,1.886,1.202,.388,.092,.136,.015)
+box(4,-.911,1.898,1.26,.343,.066,.044)
+if not LOD:
+    for s in (-1,1):
+        for x in (.58,.72,.86,1.):
+            for z in (.09,.68):cylinder(3,x*s,1.839,z,.021,.054,6)
+        for k in range(7):
+            x=s*(.356+.079*k)
+            bar(1,(x,1.25,2.413),(x,1.323,2.356),.012)
+        for i in range(4):
+            z=-2.185+i*.388
+            box(2,s*1.314,1.735,z,.052,.059,.042)
+        bar(2,(s*.891,1.416,-2.401),(s*.891,1.153,-2.405),.026)
+bar(2,(-.7,1.24,2.431),(.021,1.24,2.431),.012)
+box(3,.042,1.24,2.434,.174,.149,.024,.032)
+
+group('AD_Turret')
+cylinder(2,0,.068,0,.831,.132)
+cylinder(1,0,.154,0,.796,.054)
+box(0,0,.426,-.508,1.14,.527,.973,.064)
+box(2,0,.572,-.937,.974,.772,.427,.076)
+box(0,0,.962,-.937,1.017,.055,.483,.027)
+cylinder(3,0,1.044,-.99,.224,.141)
+for s in (-1,1):
+    box(0,s*.269,.6,-1.159,.36,.484,.086,.038)
+    box(1,s*.56,.287,.32,.115,.256,.736,.045)
+    box(2,s*.54,.47,.32,.029,.372,.226,.025)
+    box(1,s*.478,.755,-.284,.187,.226,.275,.036)
+    cylinder(2,s*.477,.971,-.287,.066,.238)
+    cylinder(3,s*.477,1.105,-.287,.041,.092)
+    if LOD<2:
+        for i in range(3):box(1,s*.273,.467+.048*i,-1.206,.229,.018,.02)
+        for y in (.424,.676):bar(3,(s*.38,y,-1.198),(s*.38,y,-1.226),.017)
+group('AD_Whips')
+for s in (-1,1):
+    tube(4,(s*.477,1.117,-.287),(s*.477,3.237,-.287),.015,.005,6)
+    cylinder(6,s*.477,1.326,-.287,.017,.06,6)
+    if not LOD:bar(4,(s*.477,2.204,-.287),(s*.559,.85,-.19),.0035)
+group('AD_Array')
+cylinder(2,0,.05,0,.198,.115)
+box(0,0,.31,0,.199,.427,.183,.035)
+box(1,0,.429,0,.391,.198,.303,.04)
+# Bowed, slightly flared screen and raised outer lip.
+def ad_screen(t,h):
+    return (.666*t,.249+detail(.598,.598,.611)*h,.11+.212*t*t-.064*(1-(2*h-1)**2))
+ts=np.linspace(-1,1,detail(19,11,6));hs=np.linspace(0,1,detail(6,4,3))
+prism(0,[[ad_screen(t,h) for h in hs]+[np.array(ad_screen(t,h))-[0,0,.057] for h in hs[::-1]] for t in ts])
+if LOD<2:
+    for t in np.linspace(-.9,.9,7):
+        a,b=[np.array(ad_screen(t,h))-[0,0,.063] for h in (.151,.849)]
+        bar(2,a,b,.018)
+    for h in (0,1):
+        for t,u in zip(ts,ts[1:]):
+            bar(2,np.array(ad_screen(t,h))-[0,0,.025],np.array(ad_screen(u,h))-[0,0,.025],.013)
+# The mobile view stretches the two inboard supports as the rack rises.
+group('AD_Cradle')
+for s in (-1,1):
+    box(2,s*.563,.208,0,.053,.426,.212,.018)
+    box(1,s*.569,.216,-.031,.066,.38,.051,.009)
+    box(0,s*.556,.046,.017,.106,.086,.291,.012)
+    if LOD<2:bar(3,(s*.597,.039,.096),(s*.597,.389,.096),.013)
+# A transverse drum. Its transform has a fixed centre on the turret.
+group('AD_Optics')
+def ad_drum(x0,x1,r,mat):
+    poly=[(r*sin(t),r*cos(t)) for t in np.linspace(.59,2*pi-.59,detail(39,23,11))]
+    ad_side(mat,(x0+x1)/2,x1-x0,[(z,y) for y,z in poly])
+ad_drum(-.523,.523,.317,0)
+for x in (-.489,-.054,.031,.489):
+    ad_drum(x-.013,x+.013,.326,1)
+tube(2,(-.578,0,0),(.578,0,0),.167,n=14)
+for x,y,r in [(.263,-.015,.187),(-.269,-.105,.097),(-.158,.085,.097),(-.378,.085,.097)]:
+    for m,z,w in ((2,.289,1.074),(3,.301,1),(5,.309,.913)):
+        tube(m,(x,y,z-.065),(x,y,z),r*w,n=17)
+    if not LOD:bar(1,(x-r*.41,y+r*.73,.308),(x+r*.41,y+r*.73,.308),.0035)
+if LOD<2:
+    box(2,-.01,0,.265,.064,.325,.025,.014)
+    for x in (-.348,.346):box(6,x,.192,.252,.127,.018,.036)
+group('AD_Rack')
+# No hidden end disks. Each tube has one continuous inside wall, rolled lips
+# and a stepped outer surface, including the distant mesh.
+def ad_sleeve(x,y):
+    facets=detail(24,16,12)
+    phis=np.arange(facets)*2*pi/facets
+    rays=np.array([(cos(a),sin(a),0) for a in phis])
+    def band(z0,r0,z1,r1,m):
+        ring0=rays*r0+[x,y,z0];ring1=rays*r1+[x,y,z1]
+        ns=(z1-z0)*rays-[0,0,r1-r0]
+        ns/=np.linalg.norm(ns,axis=1)[:,None]
+        for i in range(facets):
+            j=(i+1)%facets
+            face(m,[ring0[i],ring0[j],ring1[j],ring1[i]],ns[i]+ns[j],
+                 [ns[i],ns[j],ns[j],ns[i]])
+    band(-1.142,.125,-1.142,.155,3)
+    band(-1.142,.155,-1.102,.155,3)
+    band(-1.102,.155,-1.102,.148,2)
+    last=-1.102
+    for z in ([-.923,-.536,-.153,.409,.473,1.113] if LOD!=2 else [-.923,-.153,1.113]):
+        h=.007 if 0<z<1 else .016
+        r=.154 if h<.01 else .159
+        band(last,.148,z-h,.148,0 if -.923<z<0 else 2)
+        band(z-h,.148,z-h,r,1)
+        band(z-h,r,z+h,r,1)
+        band(z+h,r,z+h,.148,1)
+        last=z+h
+    band(last,.148,1.153,.148,2)
+    band(1.153,.148,1.153,.127,3)
+    band(1.153,.127,1.129,.119,3)
+    band(1.129,.119,-1.114,.119,4)
+    band(-1.114,.119,-1.142,.125,3)
+for s in (-1,1):
+    tube(2,(s*.556,0,0),(s*.88,0,0),.043,n=10)
+    box(2,s*.911,0,-.281,.631,.065,.757)
+    for x in (.75,1.07):
+        for y in (-.17,.17):
+            ad_sleeve(x*s,y)
+            if LOD<2:
+                box(3,s*x,y+.148,.839,.079,.014,.124)
+                if x>1:
+                    box(4,s*1.219,y,.816,.015,.068,.124)
+                    box(1,s*1.226,y+.009,.816,.009,.018,.096)
+# Front and rear covers use one visibility bit per cell.
+group('AD_Lid')
+tube(0,(0,0,-.017),(0,0,.013),.143,n=16)
+tube(2,(0,0,-2.337),(0,0,-2.314),.142,n=16)
+if LOD<2:
+    for k in range(4):
+        a=k*pi/2
+        bar(2,(0,0,.017),(.131*cos(a),.131*sin(a),.017),.009)
+        p=np.array([.094*cos(a+.785),.094*sin(a+.785),.012])
+        bar(2,p,p+[0,0,.007],.016)
+    for a in np.arange(6)*pi/3:
+        p=(.092*cos(a),.092*sin(a),-2.332)
+        bar(3,p,np.array(p)-[0,0,.021],.012)
+group('AD_Round')
+revolved_body([(-1.025,.064),(-.979,.075),(-.391,.075),(-.343,.075),(.451,.075),(.474,.075),(.491,.0749),(.522,.074),(.735,.058),(.874,.036),(1.025,.001)],
+              [3,5,6,5,7,4,6,5,5,5])
+for k in range(4):
+    a=pi*.5*k
+    right=np.array([cos(a),sin(a),0]);up=np.array([-sin(a),cos(a),0])
+    prism(5,[[right*x+up*y+[0,0,z] for y,z in [(.066,-1.006),(.234,-1.006),(.244,-.992),(.244,-.867),(.109,-.732),(.066,-.702)]] for x in (-.005,.005)])
+    # Narrow tip rail and squared trailing corner of the white foreground model.
+    rail=[(.231,-1.014),(.25,-1.014),(.25,-.863),(.242,-.833),(.231,-.854)]
+    prism(5,[[right*x+up*y+[0,0,z] for y,z in rail] for x in (-.012,.012)])
+    if not LOD:
+        bar(3,up*.073+[0,0,-.968],up*.073+[0,0,-.593],.011)
+        if k==0:box(4,.077,0,-.5,.008,.021,.074)
 
 # Convert the source profiles to Unity metres after tessellation. Fin roots and
 # nozzle positions follow the same transform as the skin at every detail level.

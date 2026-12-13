@@ -9,7 +9,7 @@ internal sealed class ShotSlot {
     internal FactionHQ side;
     internal BatteryUnit shooter,dedicated,patriotStation;
     internal void FreeChannel(){
-        if(dedicated && ReferenceEquals(dedicated.hawkChannel,this))dedicated.hawkChannel=null;
+        if(dedicated && ReferenceEquals(dedicated.singleChannel,this))dedicated.singleChannel=null;
         dedicated=null;patriotStation=null;
     }
     internal Missile round;
@@ -36,15 +36,15 @@ internal static class Salvos {
     }
     internal static bool Available(BatteryUnit b,Unit target){
         if(Rules.PatriotLauncher(b.kind)){
-            if(!b.Controller || !b.Controller.sector.Leader)return false;
+            if(!b.Controller)return false;
             int active=0;
             foreach(var shot in slots){
-                if(shot.patriotStation && shot.patriotStation.sector.Leader==b.Controller.sector.Leader &&
+                if(shot.patriotStation && shot.patriotStation==b.Controller &&
                    (shot.pending || (shot.round && !shot.round.disabled && shot.round.gameObject.activeInHierarchy)))active++;
             }
             if(active>=10)return false;
         }
-        if(b.kind==Kind.Hawk && (!b.Controller || b.Controller.hawkChannel!=null))return false;
+        if(Rules.Dedicated(b.kind) && (!b.Controller || b.Controller.singleChannel!=null))return false;
         var slot=Lookup(b.unit.NetworkHQ,target);
         if(slot==null)return true;
         if(slot.round && (slot.round.disabled || !slot.round.gameObject.activeInHierarchy))slot.Released();
@@ -62,7 +62,7 @@ internal static class Salvos {
         if(!Available(b,target))return null;
         var slot=Lookup(b.unit.NetworkHQ,target);
         if(slot==null){slot=new ShotSlot{side=b.unit.NetworkHQ,target=target};slots.Add(slot);}
-        if(b.kind==Kind.Hawk){slot.dedicated=b.Controller;b.Controller.hawkChannel=slot;}
+        if(Rules.Dedicated(b.kind)){slot.dedicated=b.Controller;b.Controller.singleChannel=slot;}
         if(Rules.PatriotLauncher(b.kind))slot.patriotStation=b.Controller;
         slot.pending=true;return slot;
     }
@@ -72,7 +72,7 @@ internal static class Salvos {
         if(!slot.shooter || Time.time>=slot.handoffUntil)slots.Remove(slot);
     }
     internal static void Spawned(Missile round,Unit target,Unit owner){
-        if(!round || !target || !owner || !owner.IsServer || !Rules.Launcher(owner) || !(Rules.PatriotRound(round) || Rules.Is(round,"S75Pack_Round") || Rules.Is(round,"S75Pack_GammonRound") || Rules.Is(round,"S75Pack_FiveV55K") || Rules.Is(round,"S75Pack_HawkRound")))return;
+        if(!round || !target || !owner || !owner.IsServer || !Rules.Launcher(owner) || !SpawnOrientation.IsPackRound(round))return;
         var track=round.GetComponent<ShotLifetime>();
         if(!track || track.slot!=null)return;
         var slot=Lookup(owner.NetworkHQ,target);
@@ -80,26 +80,11 @@ internal static class Salvos {
         if(slot.round && slot.round!=round)return;
         slot.shooter=owner.GetComponent<BatteryUnit>();slot.round=round;slot.pending=false;track.Bind(slot,round);
     }
-    private static readonly Dictionary<BatteryUnit,int> patriotCounts=new Dictionary<BatteryUnit,int>();
-    internal static void ReconcilePatriotGroups(){
-        // If two formations merge in the editor, they immediately share the same pool.
-        patriotCounts.Clear();
-        foreach(var slot in slots){
-            if(!slot.patriotStation || !slot.round || slot.round.disabled || !slot.round.gameObject.activeInHierarchy)continue;
-            var group=slot.patriotStation.sector.Leader;
-            int used=0;
-            if(group)patriotCounts.TryGetValue(group,out used);
-            if(group && used<10){patriotCounts[group]=used+1;continue;}
-            var life=slot.round.GetComponent<ShotLifetime>();
-            if(life)life.DropPatriotContact();
-        }
-        patriotCounts.Clear();
-    }
     internal static void Clear(){foreach(var slot in slots)slot.FreeChannel();slots.Clear();}
 }
 [HarmonyPatch(typeof(Spawner),"SpawnMissile",new[]{typeof(MissileDefinition),typeof(Vector3),typeof(Quaternion),typeof(Vector3),typeof(Unit),typeof(Unit)})]
 internal static class ShotSpawn {
-    static void Postfix(Missile __result,Unit __4,Unit __5){Salvos.Spawned(__result,__4,__5);}
+    static void Postfix(Missile __result,Unit __4,Unit __5){Salvos.Spawned(__result,__4,__5);AdatsParty.Spawned(__result,__4,__5);}
 }
 public sealed class ShotLifetime:MonoBehaviour {
     internal ShotSlot slot;
@@ -115,7 +100,7 @@ public sealed class ShotLifetime:MonoBehaviour {
     private bool hadLiveTrack;
     internal void Bind(ShotSlot owner,Missile m){
         slot=owner;round=m;missingSince=-1;
-        pinned=Rules.Is(m,"S75Pack_FiveV55K") || Rules.Is(m,"S75Pack_HawkRound");
+        pinned=Rules.NevaRound(m) || Rules.Is(m,CatalogKeys.FiveV55K) || Rules.Is(m,CatalogKeys.HawkRound);
         if(pinned){sourceAtLaunch=owner.shooter.unit.radar as Radar;targetAtLaunch=owner.target;}
     }
     private void Start(){
@@ -147,7 +132,7 @@ public sealed class ShotLifetime:MonoBehaviour {
         }
         if(!round || round.disabled || !slot.target || slot.target.disabled || !slot.target.NetworkHQ ||
            slot.side==slot.target.NetworkHQ || round.targetID!=slot.target.persistentID){Release();return;}
-        if(Rules.Is(round,"S75Pack_HawkRound") && (!slot.dedicated || slot.dedicated.hawkChannel!=slot || !Rules.LiveRadar(slot.dedicated.sensor) || !slot.dedicated.Tracks(slot.target))){Release();return;}
+        if((Rules.NevaRound(round) || Rules.Is(round,CatalogKeys.HawkRound)) && (!slot.dedicated || slot.dedicated.singleChannel!=slot || !Rules.LiveRadar(slot.dedicated.sensor) || !slot.dedicated.Tracks(slot.target))){Release();return;}
     }
     private bool ConfirmedMiss(){
         // The native aim point is a placeholder until the launched round has a valid track.

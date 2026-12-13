@@ -117,8 +117,36 @@ public sealed class LaunchCloud:MonoBehaviour {
         Smoke.Puff(dust,p,v,Random.Range(2.1f,4.8f),Random.Range(4f,8.1f),tint);
     }
 }
+[DefaultExecutionOrder(500)]
 public sealed class FlightSmoke:MonoBehaviour {
-    public bool singleStage;
+    private const string ArtworkName="Pack flight artwork";
+    internal static Transform Artwork(Transform parent){
+        var existing=parent.Find(ArtworkName);
+        return existing?existing:MeshLibrary.Node(parent,ArtworkName,Vector3.zero);
+    }
+    private Transform graphics;
+    private DisplayPose pose;
+    private bool hasSample;
+    private Vector3 lastScenePosition;
+    private void UpdateArtwork(){
+        if(!graphics)graphics=Artwork(transform);
+        var origin=Datum.origin;
+        Vector3 pos=origin?origin.InverseTransformPoint(transform.position):transform.position;
+        Vector3 travel=pos-lastScenePosition;
+        if(!hasSample)pose.Reset(transform.forward,transform.up);
+        var rb=missile.rb;
+        if(rb && !rb.isKinematic && rb.velocity.sqrMagnitude>1f)
+            pose.Sample(rb.velocity);
+        else if(hasSample && travel.sqrMagnitude>.0001f && travel.sqrMagnitude<350f*350f)
+            pose.Sample(origin?origin.TransformVector(travel):travel);
+        if(pose.moving)graphics.rotation=Quaternion.LookRotation(pose.forward,pose.up);
+        else graphics.localRotation=Quaternion.identity;
+        lastScenePosition=pos;hasSample=true;
+    }
+    public bool singleStage,neva,shortTrail,hawk;
+    private Transform shortRoot;
+    // Serialized on the local artwork prefab. All other trails default to full size.
+    public float visualScale=1f;
     public float ignitionDelay=RoundSetup.TubePopSeconds,singleBurn=RoundSetup.FiveSeconds,singleTail=RoundSetup.FiveTail;
     public Transform booster;
     public Transform[] pods;
@@ -132,28 +160,50 @@ public sealed class FlightSmoke:MonoBehaviour {
     private const float CoreStep=2.2f,WakeStep=6.5f;
     private void Start(){missile=GetComponent<Missile>();}
     private void LateUpdate(){
-        if(!missile || missile.disabled || !missile.NetworkHQ || ended || GameManager.IsHeadless)return;
+        if(!missile || missile.disabled || GameManager.IsHeadless)return;
+        UpdateArtwork();
+        if(ended || !missile.NetworkHQ)return;
         float age=missile.timeSinceSpawn;
         if(singleStage && age<ignitionDelay)return;
-        Vector3 rear=transform.position-transform.forward*(singleStage?singleTail:separated?(Gammon?7.4f:5.0f):8.5f);
+        if(hawk && visualScale!=GameTimeline.Width(age)){
+            visualScale=GameTimeline.Width(age);
+            if(ribbon!=null)ribbon.SetWidth(visualScale);
+        }
+        float split=neva?RoundSetup.NevaBoost:RoundSetup.BoosterSeconds;
+        float sustain=neva?RoundSetup.NevaSustain:Gammon?RoundSetup.GammonSustain:RoundSetup.SecondSeconds;
+        float secondTail=neva?RoundSetup.NevaSecondTail:Gammon?7.4f:5.0f;
+        Vector3 rear=transform.position-graphics.forward*(singleStage?singleTail:separated?secondTail:neva?RoundSetup.NevaTail:8.5f);
+        if(shortTrail){
+            // One bounded feathered line. Long-lived puffs would extend past its end.
+            if(age>=singleBurn+ignitionDelay){ended=true;FinishTrail();return;}
+            if(!shortRoot){
+                var material=Smoke.Material();if(!material || !Datum.origin)return;
+                shortRoot=MeshLibrary.Node(Datum.origin,"ADATS vapor",Vector3.zero);
+                shortRoot.position=rear;
+                ribbon=new NearRibbon(shortRoot,material,visualScale,true);
+            }
+            ribbon.Draw(shortRoot.InverseTransformPoint(rear));
+            return;
+        }
         if(!core){
+            previous=Vector3.zero;
             core=Smoke.SystemAt(rear,CloudKind.Core);if(!core){enabled=false;return;}
             wake=Smoke.SystemAt(rear,CloudKind.Wake,core.transform);
-            ribbon=new NearRibbon(core.transform,Smoke.Material());
-            CorePuff(Vector3.zero);WakePuff(Vector3.zero);
+            ribbon=new NearRibbon(core.transform,Smoke.Material(),visualScale);
+            CorePuff(Vector3.zero,CoreStep*visualScale);WakePuff(Vector3.zero,WakeStep*visualScale);
             if(!singleStage && missile.owner && !missile.owner.IsServer && (missile.owner.transform.position-rear).sqrMagnitude<35*35)
-                Smoke.Launch(transform.position-transform.forward*5.25f,transform.forward);
+                Smoke.Launch(transform.position-graphics.forward*(neva?RoundSetup.NevaTail:5.25f),graphics.forward);
         }
-        if(!singleStage && !separated && age>=RoundSetup.BoosterSeconds){
+        if(!singleStage && !separated && age>=split){
             DrawTo(rear);if(Gammon){
                 foreach(var pod in pods)if(pod)DropPod(pod);
             }else DropBooster();
-            separated=true;rear=transform.position-transform.forward*(Gammon?7.4f:5.0f);
+            separated=true;rear=transform.position-graphics.forward*secondTail;
             ribbon.Reset();
             previous=core.transform.InverseTransformPoint(rear);CorePuff(previous);
         }
         DrawTo(rear);
-        if(age>=(singleStage?singleBurn+ignitionDelay:RoundSetup.BoosterSeconds+(Gammon?RoundSetup.GammonSustain:RoundSetup.SecondSeconds))){ended=true;FinishTrail();}
+        if(age>=(singleStage?singleBurn+ignitionDelay:split+sustain)){ended=true;FinishTrail();}
     }
     private void DrawTo(Vector3 point){
         Vector3 current=core.transform.InverseTransformPoint(point),delta=current-previous;float length=delta.magnitude;
@@ -161,25 +211,31 @@ public sealed class FlightSmoke:MonoBehaviour {
         // FloatingOrigin moves the local trail root with the scene. Drop a sample only for a genuine teleport.
         float maxSegment=Mathf.Max(350f,missile.speed*Mathf.Max(Time.deltaTime,.02f)*3f+100f);
         if(length<=maxSegment){
+            // The trail is fixed in the scene's floating-origin frame.
+            // Sample the entire segment. Scale only particle footprints, gaps
+            // and the small connecting ribbon, never the positions of old puffs.
             Vector3 direction=delta/length;float first;
             float sampledSpeed=length/Mathf.Max(Time.deltaTime,.001f);
-            float nearStep=Mathf.Max(CoreStep,sampledSpeed*3.8f/3000f);
-            float farStep=Mathf.Max(WakeStep,sampledSpeed*28f/9000f);
+            float nearStep=Mathf.Max(CoreStep*visualScale,sampledSpeed*3.8f/3000f);
+            float farStep=Mathf.Max(WakeStep*visualScale,sampledSpeed*28f/9000f);
             int count=coreSpacing.Count(length,nearStep,out first);
             for(int i=0;i<count;i++)CorePuff(previous+direction*(first+i*nearStep),nearStep);
             count=wakeSpacing.Count(length,farStep,out first);
             for(int i=0;i<count;i++)WakePuff(previous+direction*(first+i*farStep),farStep);
-        }else{ribbon.Reset();coreSpacing=new SmokeSpacing();wakeSpacing=new SmokeSpacing();CorePuff(current);WakePuff(current);}
+        }else{ribbon.Reset();coreSpacing=new SmokeSpacing();wakeSpacing=new SmokeSpacing();CorePuff(current,CoreStep*visualScale);WakePuff(current,WakeStep*visualScale);}
         ribbon.Draw(current);previous=current;
     }
     private void CorePuff(Vector3 p,float spacing=CoreStep){
         float width=separated?Random.Range(3.55f,4.35f):Random.Range(4.05f,4.85f);
-        Smoke.Puff(core,p+Random.insideUnitSphere*.10f,Vector3.up*.32f+Random.insideUnitSphere*.24f,Mathf.Max(width,spacing*1.28f),Random.Range(2.4f,3.8f),Color.white);
+        Smoke.Puff(core,p+Random.insideUnitSphere*(.10f*visualScale),
+            (Vector3.up*.32f+Random.insideUnitSphere*.24f)*visualScale,
+            Mathf.Max(width*visualScale,spacing*1.28f),Random.Range(2.4f,3.8f),Color.white);
     }
     private void WakePuff(Vector3 p,float spacing=WakeStep){
         float width=separated?Random.Range(11f,14f):Random.Range(13f,16f);
-        Smoke.Puff(wake,p+Random.insideUnitSphere*.19f,new Vector3(.35f,.48f,.1f)+Random.insideUnitSphere*.28f,
-            Mathf.Max(width,spacing*1.72f),Random.Range(21f,28f),new Color(.99f,.995f,1,.72f));
+        Smoke.Puff(wake,p+Random.insideUnitSphere*(.19f*visualScale),
+            (new Vector3(.35f,.48f,.1f)+Random.insideUnitSphere*.28f)*visualScale,
+            Mathf.Max(width*visualScale,spacing*1.72f),Random.Range(21f,28f),new Color(.99f,.995f,1,.72f));
     }
     private void DropPod(Transform pod){
         var outward=pod.up;
@@ -188,24 +244,30 @@ public sealed class FlightSmoke:MonoBehaviour {
         debris.transform.SetPositionAndRotation(pod.TransformPoint(0,RoundSetup.PodOffset,-3.65f*RoundSetup.GammonAxial),pod.rotation);
         pod.SetParent(debris.transform,true);
         var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.drag=.24f;
-        rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)+outward*6f-transform.forward*8f;
+        rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)+outward*6f-graphics.forward*8f;
         rb.angularVelocity=pod.right*.64f;Destroy(debris,12f);
     }
     private void DropBooster(){
         if(!booster)return;
-        var debris=new GameObject("S75 spent booster");
+        var debris=new GameObject(neva?"S-125 spent booster":"S75 spent booster");
         debris.transform.SetParent(Datum.origin,false);
-        debris.transform.SetPositionAndRotation(transform.TransformPoint(0,0,-3.93f*RoundSetup.S75Axial),transform.rotation);
+        debris.transform.SetPositionAndRotation(graphics.TransformPoint(0,0,neva?-2.06f:-3.93f*RoundSetup.S75Axial),graphics.rotation);
         booster.SetParent(debris.transform,true);booster=null;
         var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.drag=.24f;rb.angularDrag=.18f;
-        rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)-transform.forward*9f;
-        rb.angularVelocity=transform.right*.68f+transform.forward*.38f;
+        rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)-graphics.forward*9f;
+        rb.angularVelocity=graphics.right*.68f+graphics.forward*.38f;
         Destroy(debris,12f);
     }
     private void FinishTrail(){
         if(ribbon!=null){ribbon.Reset();ribbon=null;}
+        if(shortRoot){Destroy(shortRoot.gameObject);shortRoot=null;}
         if(core){Destroy(core.gameObject,29f);core=null;wake=null;}
     }
-    private void OnDisable(){FinishTrail();}
+    private void OnDisable(){
+        FinishTrail();ended=false;separated=false;hasSample=false;
+        if(hawk)visualScale=1f;
+        if(graphics)graphics.localRotation=Quaternion.identity;
+        coreSpacing=new SmokeSpacing();wakeSpacing=new SmokeSpacing();
+    }
 }
 }

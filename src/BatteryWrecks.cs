@@ -12,12 +12,13 @@ internal static class BatteryWrecks {
     internal static void Configure(VehicleDefinition definition,Encyclopedia catalog,Transform storage){
         var vehicle=definition.unitPrefab.GetComponent<GroundVehicle>();
         var art=vehicle.GetComponent<BatteryUnit>();
+        ChassisFinish.Apply(vehicle,art);
         var original=Member.Get<GameObject>(vehicle,"wreckage");
         GameObject donor=original;
         Material finish=Finish(donor);
         if(!finish){
             var stockVehicles=catalog.vehicles.Where(d=>d && d.unitPrefab && string.IsNullOrEmpty(d.WorkshopTag)
-                && !(d.jsonKey??"").StartsWith("S75Pack_",StringComparison.Ordinal));
+                && !(d.jsonKey??"").StartsWith(CatalogKeys.Prefix,StringComparison.Ordinal));
             foreach(var stock in stockVehicles.OrderByDescending(d=>(d.unitName??"").IndexOf("MSV",StringComparison.OrdinalIgnoreCase)>=0)){
                 var native=stock.unitPrefab.GetComponent<GroundVehicle>();
                 if(!native)continue;
@@ -34,7 +35,7 @@ internal static class BatteryWrecks {
         while(root.parent!=vehicle.transform)root=root.parent;
         var wreck=Object.Instantiate(donor,storage,false);
         wreck.name=definition.jsonKey+" Wreck";
-        bool mobile=art.kind==Kind.P12 || art.kind==Kind.P15 || art.kind==Kind.S300P || art.kind==Kind.FlapLid || art.kind>=Kind.Hawk;
+        bool mobile=Rules.Mobile(art.kind);
         if(!mobile || donor!=original){
             foreach(var renderer in wreck.GetComponentsInChildren<Renderer>(true))
                 if(renderer is MeshRenderer || renderer is SkinnedMeshRenderer)renderer.forceRenderingOff=true;
@@ -183,7 +184,7 @@ public sealed class DisabledVisual:MonoBehaviour {
             filter.sharedMesh=BatteryWrecks.BurntMesh(filter.sharedMesh,renderer.sharedMaterials);
             renderer.sharedMaterial=finish;
         }
-        if(art.kind!=Kind.P12 && art.kind!=Kind.P15 && art.kind!=Kind.S300P && art.kind!=Kind.FlapLid && art.kind<Kind.Hawk)return;
+        if(!Rules.Mobile(art.kind))return;
         foreach(var r in GetComponentsInChildren<Renderer>(true)){
             if(!(r is MeshRenderer || r is SkinnedMeshRenderer) || r.forceRenderingOff || r.transform.IsChildOf(root))continue;
             r.sharedMaterials=Enumerable.Repeat(finish,r.sharedMaterials.Length).ToArray();
@@ -204,7 +205,18 @@ public sealed class WreckVisual:MonoBehaviour {
         var art=WreckSpawn.source;if(!art)return;
         if(yaw && art.yaw)yaw.localRotation=art.yaw.localRotation;
         var liveHead=art.artworkElevation?art.artworkElevation:art.pitch;
-        if(head && liveHead)head.localRotation=liveHead.localRotation;
+        if(head && liveHead){
+            head.localRotation=liveHead.localRotation;
+            if(art.kind==Kind.Adats){
+                head.localPosition=liveHead.localPosition;
+                var optics=yaw.Find("AD_Optics");
+                var liveOptics=art.yaw.Find("AD_Optics");
+                if(optics && liveOptics)optics.localRotation=liveOptics.localRotation;
+                var baseNode=yaw.Find("AD_Cradle");
+                var liveBase=art.yaw.Find("AD_Cradle");
+                if(baseNode && liveBase)baseNode.localScale=liveBase.localScale;
+            }
+        }
     }
 }
 [HarmonyPatch(typeof(GroundVehicle),"SpawnWreckage")]

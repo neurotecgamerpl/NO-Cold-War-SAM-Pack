@@ -13,7 +13,20 @@ public sealed class GameFlight:MonoBehaviour {
         return (five?5.5f:gammon?5f:MaxMach)*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));
     }
     internal static float PatriotSpeed(float altitude,bool two){return (two?5f:3.5f)*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
-    internal static float HawkSpeed(float altitude){return 2.7f*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
+    internal static float AdatsSpeed(float altitude){return AdatsStats.Mach*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
+    internal static float StrelaSpeed(float altitude){return 2.1f*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
+    internal static float StrelaFraction(float age){
+        if(age<=RoundSetup.StrelaBoost)return Mathf.Lerp(0f,.6f,age/RoundSetup.StrelaBoost);
+        return Mathf.Lerp(.6f,1f,(age-RoundSetup.StrelaBoost)/RoundSetup.StrelaSustain);
+    }
+    internal static float NevaSpeed(float altitude){return 3.25f*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
+    internal static float NevaFraction(float age){
+        // Reuse the pack's 45% game speed milestone. Reach the cap shortly before the effect ends.
+        const float peakTime=20f;
+        if(age<=RoundSetup.NevaBoost)return Mathf.Lerp(0f,.45f,age/RoundSetup.NevaBoost);
+        return Mathf.Lerp(.45f,1f,(age-RoundSetup.NevaBoost)/(peakTime-RoundSetup.NevaBoost));
+    }
+    internal static float HawkSpeed(float altitude){return GameTimeline.LoopValue*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
     internal static float TurnLimit(float altitude,bool gammon=false){
         if(gammon)return Mathf.Lerp(3f,1f,Mathf.Clamp01(altitude/30000f));
         return Mathf.Lerp(SeaTurn,HighTurn,Mathf.Clamp01(altitude/HighAltitude));
@@ -52,20 +65,32 @@ public sealed class GameFlight:MonoBehaviour {
     internal static void ApplySpeed(Missile round,float previousSpeed,float step){
         if(!round || round.disabled || !round.LocalSim)return;
         var body=round.rb;if(!body || body.isKinematic)return;
-        bool gammon=Rules.Is(round,"S75Pack_GammonRound");
-        bool five=Rules.Is(round,"S75Pack_FiveV55K");
-        bool hawk=Rules.Is(round,"S75Pack_HawkRound");
+        bool gammon=Rules.Is(round,CatalogKeys.GammonRound);
+        bool five=Rules.Is(round,CatalogKeys.FiveV55K);
+        bool neva=Rules.NevaRound(round),strela=Rules.StrelaRound(round),adats=Rules.AdatsRound(round);
+        bool hawk=Rules.Is(round,CatalogKeys.HawkRound);
         bool pac=Rules.PatriotRound(round);
         bool powered=round.EngineOn();
         // PAC-2 has one motor with no ignition delay. Coast speed belongs to the game.
-        bool pac2=pac && Rules.Is(round,"S75Pack_PAC2Round");
+        bool pac2=pac && Rules.Is(round,CatalogKeys.PAC2Round);
         if(pac2 && !powered)return;
-        float cap=pac?PatriotSpeed(Altitude(round),pac2):hawk?HawkSpeed(Altitude(round)):TopSpeed(Altitude(round),gammon,five);
+        float cap=adats?AdatsSpeed(Altitude(round)):strela?StrelaSpeed(Altitude(round)):neva?NevaSpeed(Altitude(round)):pac?PatriotSpeed(Altitude(round),pac2):hawk?HawkSpeed(Altitude(round)):TopSpeed(Altitude(round),gammon,five);
         Vector3 velocity=body.velocity;
         float speed=velocity.magnitude;
         if(speed<.01f)return;
         float adjusted=Mathf.Min(speed,cap);
-        if(!hawk && powered && step>0f && (!five || round.timeSinceSpawn>=RoundSetup.TubePopSeconds)){
+        if(five && !powered && round.timeSinceSpawn>=RoundSetup.TubePopSeconds+RoundSetup.FiveSeconds){
+            adjusted=GameTimeline.Coast(previousSpeed,speed,step);
+        }else if(hawk){
+            if(round.timeSinceSpawn>=GameTimeline.Total)return;
+            if(powered)adjusted=Mathf.Max(Mathf.Min(previousSpeed,cap),cap*(GameTimeline.HawkValue(round.timeSinceSpawn)/GameTimeline.LoopValue));
+        }else if(adats && powered){
+            adjusted=Mathf.Min(cap,Mathf.Max(previousSpeed,cap*Mathf.Clamp01(round.timeSinceSpawn/AdatsStats.Burn)));
+        }else if(strela && powered){
+            adjusted=Mathf.Min(cap,Mathf.Max(previousSpeed,cap*StrelaFraction(round.timeSinceSpawn)));
+        }else if(neva && powered){
+            adjusted=Mathf.Min(cap,Mathf.Max(previousSpeed,cap*NevaFraction(round.timeSinceSpawn)));
+        }else if(!hawk && powered && step>0f && (!five || round.timeSinceSpawn>=RoundSetup.TubePopSeconds)){
             float now=pac?Mathf.Clamp01(round.timeSinceSpawn/12f):PoweredFraction(round.timeSinceSpawn,gammon,five);
             float before=pac?Mathf.Clamp01((round.timeSinceSpawn-step)/12f):PoweredFraction(round.timeSinceSpawn-step,gammon,five);
             float gain=cap*(now-before);
@@ -79,8 +104,12 @@ public sealed class GameFlight:MonoBehaviour {
 [HarmonyPatch(typeof(Missile),"ApplyAero")]
 internal static class GameTurn {
     static void Prefix(Missile __instance,ref float ___gLimit,ref float ___maxTurnRate){
-        bool gammon=Rules.Is(__instance,"S75Pack_GammonRound");
-        if(!gammon && !Rules.Is(__instance,"S75Pack_Round"))return;
+        bool gammon=Rules.Is(__instance,CatalogKeys.GammonRound);
+        if(Rules.AdatsRound(__instance)){
+            ___gLimit=AdatsStats.Limit(__instance.timeSinceSpawn);
+            return;
+        }
+        if(!gammon && !Rules.Is(__instance,CatalogKeys.Round))return;
         ___gLimit=GameFlight.TurnLimit(GameFlight.Altitude(__instance),gammon);
         if(___maxTurnRate<=0)___maxTurnRate=__instance.GetMaxTurnRate();
     }
@@ -88,18 +117,21 @@ internal static class GameTurn {
 [HarmonyPatch(typeof(Missile),"GetTopSpeed")]
 internal static class GameSpeedInfo {
     static bool Prefix(Missile __instance,float __0,float __1,ref float __result){
-        bool gammon=Rules.Is(__instance,"S75Pack_GammonRound");
-        bool five=Rules.Is(__instance,"S75Pack_FiveV55K");
-        if(Rules.PatriotRound(__instance)){__result=GameFlight.PatriotSpeed(Mathf.Lerp(__0,__1,.5f),Rules.Is(__instance,"S75Pack_PAC2Round"));return false;}
-        if(Rules.Is(__instance,"S75Pack_HawkRound")){__result=GameFlight.HawkSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
-        if(!gammon && !five && !Rules.Is(__instance,"S75Pack_Round"))return true;
+        bool gammon=Rules.Is(__instance,CatalogKeys.GammonRound);
+        bool five=Rules.Is(__instance,CatalogKeys.FiveV55K);
+        if(Rules.AdatsRound(__instance)){__result=GameFlight.AdatsSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
+        if(Rules.StrelaRound(__instance)){__result=GameFlight.StrelaSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
+        if(Rules.NevaRound(__instance)){__result=GameFlight.NevaSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
+        if(Rules.PatriotRound(__instance)){__result=GameFlight.PatriotSpeed(Mathf.Lerp(__0,__1,.5f),Rules.Is(__instance,CatalogKeys.PAC2Round));return false;}
+        if(Rules.Is(__instance,CatalogKeys.HawkRound)){__result=GameFlight.HawkSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
+        if(!gammon && !five && !Rules.Is(__instance,CatalogKeys.Round))return true;
         __result=GameFlight.TopSpeed(Mathf.Lerp(__0,__1,.5f),gammon,five);return false;
     }
 }
 [HarmonyPatch(typeof(Missile),"SetAimpoint")]
 internal static class GameScatter {
     static void Prefix(Missile __instance,Unit ___target,ref GlobalPosition __0){
-        if(!___target || !Rules.Is(__instance,"S75Pack_Round") || !__instance.LocalSim)return;
+        if(!___target || !Rules.Is(__instance,CatalogKeys.Round) || !__instance.LocalSim)return;
         var settings=__instance.GetComponent<GameFlight>();
         if(settings)__0+=settings.TrackingOffset();
     }

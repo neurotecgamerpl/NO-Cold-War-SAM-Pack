@@ -10,15 +10,16 @@ using Mirage;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
+[assembly: AssemblyVersion(S75Pack.Plugin.Release+".0")]
 [assembly: AssemblyFileVersion(S75Pack.Plugin.Release+".0")]
 [assembly: AssemblyInformationalVersion(S75Pack.Plugin.Release)]
 
 namespace S75Pack {
 [BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
 public sealed class Plugin:BaseUnityPlugin {
-    internal const string Release="1.0.3";
+    internal const string Release="1.1.1";
     internal static ManualLogSource Log;
-    private void OnDestroy(){Salvos.Clear();}
+    private void OnDestroy(){Salvos.Clear();AdatsParty.Clear();}
     private void Awake(){
         Log=Logger;
         new Harmony("no.ground.s75battery").PatchAll(typeof(Plugin).Assembly);
@@ -45,13 +46,15 @@ internal static class Member {
 
 [HarmonyPatch(typeof(Encyclopedia),"AfterLoad",new Type[0])]
 internal static partial class Registration {
-    internal const string Prefix="S75Pack_";
+    internal const string Prefix=CatalogKeys.Prefix;
     private static GameObject vault;
     private static string Label(UnitDefinition d){return (d.unitName+" "+d.jsonKey+" "+d.name).ToLowerInvariant();}
     private static bool Ours(UnitDefinition d){return d && d.jsonKey!=null && d.jsonKey.StartsWith(Prefix,StringComparison.Ordinal);}
     // Install before the game's own sort, mass cache, lookup and multiplayer index assignment.
     [HarmonyPrefix]
     private static void Before(Encyclopedia __instance){
+        // A repeated catalogue load must start with the game's own comparison rules.
+        Encyclopedia.Lookup=CatalogKeys.Unwrap(Encyclopedia.Lookup);
         if(__instance.vehicles.Any(d=>Ours(d)))return;
         var staged=new List<UnitDefinition>(); GameObject holder=null;
         try{
@@ -68,12 +71,15 @@ internal static partial class Registration {
             if(!launcher || !radar || !chassis)throw new InvalidOperationException("Required stock MSV chassis, radar or R9 launcher missing. Vehicles: "+string.Join(", ",vehicles.Select(d=>d.unitName+" ["+d.jsonKey+"]").ToArray()));
             var stockRound=launcher.unitPrefab.GetComponentsInChildren<MissileLauncher>(true).First(w=>IsStockRound(w,launcher)).missile;
             MeshLibrary.Load(); holder=new GameObject("S75 inactive templates");holder.SetActive(false); Object.DontDestroyOnLoad(holder);
+            // Sample unmodified chassis before art masks are installed.
+            ChassisFinish.Prime(chassis,"MSV");
+            ChassisFinish.Prime(HltChassis(vehicles),"HLT");
             var taken=new HashSet<int>(Resources.FindObjectsOfTypeAll<NetworkIdentity>().Select(n=>n.PrefabHash));
-            var round=Copy(stockRound,"Round","S-75 Missile",holder,taken,staged);
-            var emplace=Copy(launcher,"Launcher","S-75 Launcher",holder,taken,staged);
-            var snr=Copy(radar,"Director","SNR-75",holder,taken,staged);
-            var p12=Copy(chassis,"P12","P-12 (MSV)",holder,taken,staged);
-            var p15=Copy(chassis,"P15","P-15 (MSV)",holder,taken,staged);
+            var round=Copy(stockRound,CatalogKeys.Round,"S-75 Missile",holder,taken,staged);
+            var emplace=Copy(launcher,CatalogKeys.Launcher,"S-75 Launcher",holder,taken,staged);
+            var snr=Copy(radar,CatalogKeys.Director,"SNR-75",holder,taken,staged);
+            var p12=Copy(chassis,CatalogKeys.P12,"P-12 (MSV)",holder,taken,staged);
+            var p15=Copy(chassis,CatalogKeys.P15,"P-15 (MSV)",holder,taken,staged);
             ConfigureLauncher(emplace,round,stockRound);
             RoundSetup.Configure(round,__instance);
             ConfigureRadar(snr,radar,Kind.Director);
@@ -85,11 +91,20 @@ internal static partial class Registration {
             InstallS300(__instance,chassis,launcher,radar,stockRound,holder,taken);
             InstallHawk(__instance,vehicles,launcher,radar,stockRound,holder,taken);
             InstallPatriot(__instance,vehicles,launcher,radar,stockRound,holder,taken);
+            InstallNeva(__instance,launcher,radar,stockRound,holder,taken);
+            InstallStrela(__instance,vehicles,holder,taken);
+            InstallTps77(__instance,vehicles,radar,holder,taken);
+            InstallAdats(__instance,vehicles,launcher,radar,stockRound,holder,taken);
         }catch(Exception e){
             if(holder && holder!=vault)Object.Destroy(holder);
             foreach(var d in staged)if(d)Object.Destroy(d);
             Plugin.Log.LogError("S-75 registration failed: "+e);
         }
+    }
+    [HarmonyPostfix]
+    private static void After(){
+        // This dictionary also feeds inventory lists. Keep a single entry per unit.
+        Encyclopedia.Lookup=CatalogKeys.WithLegacyNames(Encyclopedia.Lookup);
     }
     private static void InstallGammon(Encyclopedia catalog,VehicleDefinition launcher,VehicleDefinition radar,
                                       MissileDefinition stockRound,GameObject holder,HashSet<int> taken){
@@ -97,12 +112,12 @@ internal static partial class Registration {
         group.transform.SetParent(holder.transform,false);
         var staged=new List<UnitDefinition>();
         try{
-            var round=Copy(stockRound,"GammonRound","SA-5 Missile",group,taken,staged);
-            var gammon=Copy(launcher,"Gammon","SA-5 Gammon",group,taken,staged);
-            var square=Copy(radar,"SquarePair","5N62 Square Pair",group,taken,staged);
-            var p35=Copy(radar,"P35","P-35",group,taken,staged);
-            var prv=Copy(radar,"PRV17","PRV-17",group,taken,staged);
-            ConfigureLauncher(gammon,round,stockRound,true);
+            var round=Copy(stockRound,CatalogKeys.GammonRound,"SA-5 Missile",group,taken,staged);
+            var gammon=Copy(launcher,CatalogKeys.Gammon,"SA-5 Gammon",group,taken,staged);
+            var square=Copy(radar,CatalogKeys.SquarePair,"5N62 Square Pair",group,taken,staged);
+            var p35=Copy(radar,CatalogKeys.P35,"P-35",group,taken,staged);
+            var prv=Copy(radar,CatalogKeys.PRV17,"PRV-17",group,taken,staged);
+            ConfigureLauncher(gammon,round,stockRound,Kind.Gammon);
             RoundSetup.Configure(round,catalog,true);
             ConfigureRadar(square,radar,Kind.SquarePair);
             ConfigureRadar(p35,radar,Kind.P35);
@@ -122,14 +137,16 @@ internal static partial class Registration {
         return Label(carrier).Contains("stratolance") && w.missile.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
     }
     private static T Copy<T>(T original,string key,string title,GameObject root,HashSet<int> taken,List<UnitDefinition> staged) where T:UnitDefinition {
-        var d=Object.Instantiate(original);staged.Add(d);d.name=d.jsonKey=Prefix+key;d.unitName=title;d.bogeyName=title;
+        var d=Object.Instantiate(original);staged.Add(d);d.name=d.jsonKey=key;d.unitName=title;d.bogeyName=title;
         d.WorkshopTag="";d.dontAutomaticallyAddToEncyclopedia=false;Member.Set(d,"disabled",false);Member.Set(d,"isEventContent",false);
         var go=Object.Instantiate(original.unitPrefab,root.transform,false);go.name=d.jsonKey;go.SetActive(true);
         var unit=go.GetComponent<Unit>();if(!unit)throw new InvalidOperationException("Missing Unit on "+title);
         unit.definition=d;unit.unitName=title;d.unitPrefab=go;
+        // Preserve the existing numerical prefab IDs across the catalogue rename.
+        string seed=CatalogKeys.LegacySeed(key);
         int n=0;
         foreach(var identity in go.GetComponentsInChildren<NetworkIdentity>(true)){
-            int hash=StableHash(d.jsonKey+"/"+n++);
+            int hash=StableHash(seed+"/"+n++);
             if(!taken.Add(hash))throw new InvalidOperationException("Network prefab hash collision on "+title);
             identity.PrefabHash=hash;
         }
@@ -157,45 +174,57 @@ internal static partial class Registration {
         Member.Set(v,"topSpeedOnroad",0f);Member.Set(v,"topSpeedOffroad",0f);
         var f=Member.Field(v,"deployableParts"); f.SetValue(v,Array.CreateInstance(f.FieldType.GetElementType(),0));
     }
-    private static void ConfigureLauncher(VehicleDefinition d,MissileDefinition round,MissileDefinition stockRound,bool gammon=false){
-        d.code=gammon?"SA-5":"S-75";d.description=gammon?"SA-5 game launcher. Requires a linked friendly 5N62 Square Pair.":"Single-rail launcher. Requires a linked friendly SNR-75 within 300 m. Rearms at friendly munitions sources within 500 m.";
+    private static void ConfigureLauncher(VehicleDefinition d,MissileDefinition round,MissileDefinition stockRound,Kind kind=Kind.Launcher){
+        bool neva=kind==Kind.Neva,gammon=kind==Kind.Gammon;
+        d.code=neva?"S-125":gammon?"SA-5":"S-75";
+        d.description=neva?"Four-rail game launcher. Requires a friendly SNR-125 within 300 m. Range 2.5–30 km.":gammon?"SA-5 game launcher. Requires a linked friendly 5N62 Square Pair.":"Single-rail launcher. Requires a linked friendly SNR-75 within 300 m. Rearms at friendly munitions sources within 500 m.";
         var v=d.unitPrefab.GetComponent<GroundVehicle>();var t=v.transform;float floor=Ground(v);Stationary(v);HideOriginal(t);
         var turrets=v.GetComponentsInChildren<Turret>(true);
         var w=v.GetComponentsInChildren<MissileLauncher>(true).First(x=>x.missile==stockRound);
         var turret=turrets.First(x=>Member.Get<WeaponStation[]>(x,"weaponStations").Any(st=>st.Weapons.Contains(w)));
         var station=Member.Get<WeaponStation[]>(turret,"weaponStations").First(st=>st.Weapons.Contains(w));
-        var info=Object.Instantiate(w.info);info.name=Prefix+(gammon?"GammonInfo":"WeaponInfo");info.shortName=d.code;info.weaponName=round.unitName;
-        info.maxSpeed=GameFlight.TopSpeed(0,gammon);
-        info.description=gammon?"SA-5 game missile. Maximum Mach 5.":"S-75 game missile. Maximum Mach 5.1.";info.weaponPrefab=round.unitPrefab;
-        var req=info.targetRequirements; req.minRange=Rules.Minimum(gammon?Kind.Gammon:Kind.Launcher);req.maxRange=gammon?BatterySupport.FullRange:Rules.MaxRange;req.lineOfSight=false;req.minAltitude=Rules.MinAltitude;req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
-        w.info=info;w.missile=round;w.ammo=1;w.Rearmable=true;w.attachedUnit=v;Member.Set(w,"reloadTime",25f);Member.Set(w,"launchParticles",null);
-        station.Weapons=new List<Weapon>{w};station.WeaponInfo=info;station.Ammo=station.FullAmmo=1;
+        var info=Object.Instantiate(w.info);info.name=Prefix+(neva?"NevaInfo":gammon?"GammonInfo":"WeaponInfo");info.shortName=d.code;info.weaponName=round.unitName;
+        info.maxSpeed=neva?GameFlight.NevaSpeed(0):GameFlight.TopSpeed(0,gammon);
+        info.description=neva?"S-125 game missile. Maximum Mach 3.25.":gammon?"SA-5 game missile. Maximum Mach 5.":"S-75 game missile. Maximum Mach 5.1.";info.weaponPrefab=round.unitPrefab;
+        var req=info.targetRequirements; req.minRange=Rules.Minimum(kind);req.maxRange=neva?Rules.NevaRange:gammon?BatterySupport.FullRange:Rules.MaxRange;req.lineOfSight=false;req.minAltitude=Rules.MinAltitude;req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
+        w.info=info;w.missile=round;w.ammo=neva?4:1;w.Rearmable=true;w.attachedUnit=v;Member.Set(w,"reloadTime",25f);Member.Set(w,"launchParticles",null);
+        station.Weapons=new List<Weapon>{w};station.WeaponInfo=info;station.Ammo=station.FullAmmo=w.ammo;
         Member.Set(turret,"weaponStations",new[]{station});Member.Set(turret,"fireControl",null);
         var mode=Member.Field(turret,"targetAcquisitionMode");mode.SetValue(turret,Enum.Parse(mode.FieldType,"assignedTargetDetectors"));
-        Member.Set(turret,"targetDetectors",new List<TargetDetector>());Member.Set(turret,"firesWithoutAiming",true);Member.Set(turret,"stowed",false);Member.Set(turret,"newTargetSearchAfterFire",false);
+        Member.Set(turret,"targetDetectors",new List<TargetDetector>());Member.Set(turret,"firesWithoutAiming",true);Member.Set(turret,"stowed",false);Member.Set(turret,"newTargetSearchAfterFire",neva);
         foreach(var other in turrets)if(other!=turret)Object.DestroyImmediate(other);
         foreach(var other in v.GetComponentsInChildren<FireControl>(true))Object.DestroyImmediate(other);
         for(Transform active=w.transform;active && active!=t;active=active.parent)active.gameObject.SetActive(true);
         for(Transform active=turret.transform;active && active!=t;active=active.parent)active.gameObject.SetActive(true);
         w.enabled=true;turret.enabled=true;
-        var baseModel=MeshLibrary.Place(t,gammon?"G_Base":"L_Base",Vector3.up*floor);
-        var yaw=MeshLibrary.Place(baseModel,gammon?"G_Yaw":"L_Yaw",Vector3.up*(gammon?.88f:.70f));
-        var pivot=gammon?new Vector3(0,.77f,-1.40f):new Vector3(0,1.18f,-.99f);
-        var pitch=MeshLibrary.Node(yaw,"Rail elevation",pivot);pitch.localRotation=Quaternion.Euler(-32,0,0);
-        MeshLibrary.Place(pitch,gammon?"G_Rail":"L_Rail",Vector3.forward*(gammon?2.40f:1.82f));
-        var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.421f,5.02f):new Vector3(0,.889f,4.61f));
-        if(gammon)GammonArt.Round(shell);
-        else{MeshLibrary.Place(shell,"RoundBody",Vector3.zero);MeshLibrary.Place(shell,"RoundBooster",Vector3.zero);}
-        var muzzle=MeshLibrary.Node(pitch,"Spawn",shell.localPosition);
-        Member.Set(w,"launchTransforms",new[]{muzzle});Member.Set(w,"currentCell",0);
-        var s=v.gameObject.AddComponent<BatteryUnit>();s.kind=gammon?Kind.Gammon:Kind.Launcher;s.unit=v;s.yaw=yaw;s.pitch=pitch;s.visibleRound=shell.gameObject;s.launcher=w;s.turret=turret;s.muzzle=muzzle;
-        HideOriginal(round.unitPrefab.transform);
-        var smoke=round.unitPrefab.AddComponent<FlightSmoke>();
-        if(gammon)smoke.pods=GammonArt.Round(round.unitPrefab.transform);
+        var s=v.gameObject.AddComponent<BatteryUnit>();s.kind=kind;s.unit=v;s.launcher=w;s.turret=turret;
+        if(neva)NevaArtwork(s,floor,d);
         else{
-            MeshLibrary.Place(round.unitPrefab.transform,"RoundBody",Vector3.zero);
+            var baseModel=MeshLibrary.Place(t,gammon?"G_Base":"L_Base",Vector3.up*floor);
+            var yaw=MeshLibrary.Place(baseModel,gammon?"G_Yaw":"L_Yaw",Vector3.up*(gammon?.88f:.70f));
+            var pivot=gammon?new Vector3(0,.77f,-1.40f):new Vector3(0,1.18f,-.99f);
+            var pitch=MeshLibrary.Node(yaw,"Rail elevation",pivot);pitch.localRotation=Quaternion.Euler(-32,0,0);
+            MeshLibrary.Place(pitch,gammon?"G_Rail":"L_Rail",Vector3.forward*(gammon?2.40f:1.82f));
+            var shell=MeshLibrary.Node(pitch,"Loaded round",gammon?new Vector3(0,1.421f,5.02f):new Vector3(0,.889f,4.61f));
+            if(gammon)GammonArt.Round(shell);
+            else{MeshLibrary.Place(shell,"RoundBody",Vector3.zero);MeshLibrary.Place(shell,"RoundBooster",Vector3.zero);}
+            var muzzle=MeshLibrary.Node(pitch,"Spawn",shell.localPosition);
+            Member.Set(w,"launchTransforms",new[]{muzzle});Member.Set(w,"currentCell",0);
+            s.yaw=yaw;s.pitch=pitch;s.visibleRound=shell.gameObject;s.muzzle=muzzle;
+        }
+        HideOriginal(round.unitPrefab.transform);
+        var graphics=FlightSmoke.Artwork(round.unitPrefab.transform);
+        var smoke=round.unitPrefab.AddComponent<FlightSmoke>();
+        if(neva){
+            MeshLibrary.Place(graphics,"Neva_Body",Vector3.zero);
+            smoke.neva=true;
+            smoke.booster=MeshLibrary.Place(graphics,"Neva_Booster",Vector3.zero);
+            if(!GameManager.IsHeadless)round.unitPrefab.AddComponent<S75SustainGlow>().neva=true;
+        }else if(gammon)smoke.pods=GammonArt.Round(graphics);
+        else{
+            MeshLibrary.Place(graphics,"RoundBody",Vector3.zero);
             if(!GameManager.IsHeadless)round.unitPrefab.AddComponent<S75SustainGlow>();
-            smoke.booster=MeshLibrary.Place(round.unitPrefab.transform,"RoundBooster",Vector3.zero);
+            smoke.booster=MeshLibrary.Place(graphics,"RoundBooster",Vector3.zero);
         }
         var seeker=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
         if(seeker)Member.Set(seeker,"triggerMissileWarning",true);
@@ -213,17 +242,9 @@ internal static partial class Registration {
                 if(label.Contains("dish") || label.Contains("antenna") || label.Contains("radardome"))Mask(r);
             }
         }
-    private static void ConfigureRadar(VehicleDefinition d,VehicleDefinition sensorSource,Kind kind){
-        var v=d.unitPrefab.GetComponent<GroundVehicle>();var t=v.transform;
-        var radar=v.GetComponentInChildren<Radar>(true);
-        var donor=sensorSource.unitPrefab.GetComponentInChildren<Radar>(true);
-        float ground=Ground(v);bool station=kind==Kind.Director;
-        bool gammon=kind==Kind.SquarePair || kind==Kind.P35 || kind==Kind.PRV17;
-        bool newRadar=kind==Kind.FlapLid || kind==Kind.TinShield || kind==Kind.ClamShell;
-        if(station || gammon || kind==Kind.TinShield || kind==Kind.ClamShell){Stationary(v);HideOriginal(t);}
-        else if(radar)MaskRadarArt(t,radar);
+    private static Radar EnsureRadar(GroundVehicle v,Radar radar,Radar donor){
         if(!radar){
-            var host=MeshLibrary.Node(t,"Radar sensor",Vector3.zero);
+            var host=MeshLibrary.Node(v.transform,"Radar sensor",Vector3.zero);
             radar=host.gameObject.AddComponent<Radar>();radar.RadarParameters=donor.RadarParameters;
             foreach(string field in new[]{"jamTolerance","radarCone","powerDraw","checkInterval","alertCheckInterval","visualRange","magnification","maxSpeed","shared"})
                 Member.Set(radar,field,Member.Field(donor,field).GetValue(donor));
@@ -231,9 +252,26 @@ internal static partial class Registration {
         }
         Member.Set(radar,"shared",true);
         var rotators=Member.Field(radar,"rotators");rotators.SetValue(radar,Array.CreateInstance(rotators.FieldType.GetElementType(),0));
+        return radar;
+    }
+    private static void ConfigureRadar(VehicleDefinition d,VehicleDefinition sensorSource,Kind kind){
+        var v=d.unitPrefab.GetComponent<GroundVehicle>();var t=v.transform;
+        var radar=v.GetComponentInChildren<Radar>(true);
+        var donor=sensorSource.unitPrefab.GetComponentInChildren<Radar>(true);
+        float ground=Ground(v);bool station=kind==Kind.Director;
+        bool gammon=kind==Kind.SquarePair || kind==Kind.P35 || kind==Kind.PRV17;
+        bool newRadar=kind==Kind.FlapLid || kind==Kind.TinShield || kind==Kind.ClamShell;
+        if(station || gammon || kind==Kind.SNR125 || kind==Kind.TinShield || kind==Kind.ClamShell){Stationary(v);HideOriginal(t);}
+        else if(radar)MaskRadarArt(t,radar);
+        radar=EnsureRadar(v,radar,donor);
         var s=v.gameObject.AddComponent<BatteryUnit>();s.kind=kind;s.unit=v;s.sensor=radar;
-        if(kind==Kind.MPQ53){
+        if(kind==Kind.TPS77){
+            radar.RadarParameters=donor.RadarParameters;
+            Tps77Radar(s,ground,d);
+        }else if(kind==Kind.MPQ53){
             PatriotRadar(s,t,ground,d);
+        }else if(kind==Kind.SNR125){
+            NevaRadar(s,t,ground,d);
         }else if(IsHawkRadar(kind)){
             HawkRadar(s,ground,d);
         }else if(newRadar){
@@ -270,9 +308,9 @@ internal static partial class Registration {
             Member.Set(radar,"checkInterval",sweep);
             Member.Set(radar,"alertCheckInterval",sweep);
         }
-        if(kind==Kind.P35 || kind==Kind.P12 || kind==Kind.TinShield){
+        if(kind==Kind.P35 || kind==Kind.P12 || kind==Kind.TinShield || kind==Kind.TPS77){
             var settings=radar.RadarParameters;
-            settings.maxRange=kind==Kind.TinShield?BatterySupport.FullRange:kind==Kind.P35?190000f:80000f;
+            settings.maxRange=kind==Kind.TPS77?Rules.Tps77Range:kind==Kind.TinShield?BatterySupport.FullRange:kind==Kind.P35?190000f:80000f;
             // One unit of unattenuated stock signal is the reference contact at the displayed range.
             settings.minSignal=1f;
             settings.maxSignal=Mathf.Max(settings.maxSignal,1f);
@@ -281,19 +319,21 @@ internal static partial class Registration {
         d.vehicleType=VehicleType.RDR;d.typeIdentity=sensorSource.typeIdentity;d.roleIdentity=sensorSource.roleIdentity;
         d.mapIcon=sensorSource.mapIcon;d.friendlyIcon=sensorSource.friendlyIcon;d.hostileIcon=sensorSource.hostileIcon;
         d.value=sensorSource.value;
-        if(kind==Kind.MPQ53)d.height=6.9f;
+        if(kind==Kind.TPS77)d.width=Mathf.Max(d.width,4.55f);
+        else if(kind==Kind.MPQ53)d.height=6.9f;
         else if(IsHawkRadar(kind)){d.height=kind==Kind.PAR?6.0f:5.1f;if(kind==Kind.PAR)d.width=Mathf.Max(d.width,5f);}
         else if(kind==Kind.ClamShell){d.length=16.05f;d.width=3.56f;d.height=39f;}
         else if(kind==Kind.TinShield){d.length=7.6f;d.width=4.2f;d.height=7.4f;}
         else if(kind==Kind.FlapLid){d.height=6.3f;}
+        else if(kind==Kind.SNR125){d.length=5.4f;d.width=4.31f;d.height=7.19f;}
         else if(station){d.length=4.4f;d.width=6.15f;d.height=6.0f;}
         else if(gammon){
             d.length=kind==Kind.SquarePair?4.7f:5.2f;
             d.width=kind==Kind.P35?9.6f:kind==Kind.PRV17?3.7f:7.7f;
             d.height=kind==Kind.P35?5.3f:kind==Kind.PRV17?7.9f:6.7f;
         }else{d.height=kind==Kind.P12?6.5f:6.25f;}
-        var scanParent=kind==Kind.MPQ53?s.yaw:(s.pitch?s.pitch:s.yaw);
-        var scanOffset=kind==Kind.MPQ53?s.pitch.localPosition:kind==Kind.P35?Vector3.up*2.7f:kind==Kind.TinShield?Vector3.up*2.42f:Vector3.zero;
+        var scanParent=s.pitch?s.pitch:s.yaw;
+        var scanOffset=kind==Kind.TPS77?Vector3.up*3.2f:kind==Kind.P35?Vector3.up*2.7f:kind==Kind.TinShield?Vector3.up*2.42f:Vector3.zero;
         var point=MeshLibrary.Node(scanParent,"Scan origin",scanOffset);
         Member.Set(radar,"scanner",point);
         if(station){Member.Set(radar,"radarCone",BatteryUnit.SectorAngle);Member.Set(radar,"visualRange",0f);}

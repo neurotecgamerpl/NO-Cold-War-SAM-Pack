@@ -20,9 +20,10 @@ internal sealed class BatterySupport {
             var other=radar.GetAttachedUnit();
             if(!Rules.Allied(owner,other,Rules.RadarLink) || !Rules.LiveRadar(radar))continue;
             if(Rules.Is(other,state.hawk?CatalogKeys.CWAR:state.flap?CatalogKeys.ClamShell:CatalogKeys.PRV17)){
-                state.height=true;continue;
+                state.height=true;
             }
             bool dedicated=Rules.Is(other,state.hawk?CatalogKeys.PAR:state.flap?CatalogKeys.TinShield:CatalogKeys.P35);
+            if(Rules.Is(other,CatalogKeys.ClamShell))dedicated=true;
             if(!dedicated && (state.flap || !Rules.GameSearchRadar(radar,other)))continue;
             bool listed=target && radar.detectedTargets!=null && radar.detectedTargets.Contains(target);
             if(dedicated){

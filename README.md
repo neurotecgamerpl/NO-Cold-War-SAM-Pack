@@ -1,25 +1,17 @@
 # Cold War SAM Pack
 
-A BepInEx mod for Nuclear Option. It adds 24 vehicles and stations to the mission editor, covering the S-75, S-125, SA-5 Gammon, S-300P, MIM-23 Hawk, both Patriot variants, 9K35 Strela-10, AN/TPS-77 and ADATS. The plugin registers the units when the game builds its encyclopedia.
+A BepInEx mod for Nuclear Option. It adds 25 vehicles and stations to the mission editor, covering the S-75, S-125, S-200, S-300P, MIM-23 Hawk, both Patriot variants, 9K35 Strela-10, AN/TPS-77, ADATS and ZSU-23-4 Shilka. The plugin registers the units when the game builds its encyclopedia.
 
 **AI disclosure.** AI tools assisted with development of the plugin, models, and documentation.
 
-## Install version 1.1.1
+## Install version 1.1.2
 
 1. Close Nuclear Option. Install BepInEx 5 x64 if needed.
-2. When upgrading from 1.1.0, replace the existing DLL. For earlier versions, remove the old `BepInEx/plugins/S75GroundBattery/S75GroundBattery.dll`. Keep only one copy of this plugin.
-3. Extract the `BepInEx` folder from `Cold_War_SAM_Pack_1.1.1.zip` into the game folder. The installed file should be `BepInEx/plugins/ColdWarSAMPack/S75GroundBattery.dll`.
-4. Start the game. Check `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.1.1 loaded.`
+2. When upgrading from any previous 1.1.x release, replace the existing DLL. For earlier versions, remove the old `BepInEx/plugins/S75GroundBattery/S75GroundBattery.dll`. Keep only one copy of this plugin.
+3. Extract the `BepInEx` folder from `Cold War SAM Pack 1.1.2.zip` into the game folder. The installed file should be `BepInEx/plugins/ColdWarSAMPack/S75GroundBattery.dll`.
+4. Start the game. Check `BepInEx/LogOutput.log` for `Cold War SAM Pack 1.1.25 loaded.`
 
-Use 1.1.1 on the host and all clients. The pack works without Blueprinter.
-
-## Version 1.1.1
-
--Missile flight optimizations.
--Added S-125, Strela-10, ADATS.
--Improved textures.
-
-The build uses Nuclear Option 0.34.6 references and a compile-only Mirage substitute. The game supplies Mirage at runtime. Offline tests check both prefabs with moving objects, native frames and pooled reuse. These tests do not establish the in-game hit rate or multiplayer behaviour.
+Use 1.1.2 on the host and all clients. The pack works without Blueprinter.
 
 ## Build from source
 
@@ -44,7 +36,7 @@ python3 tools/build.py --game-dir "/path/to/Nuclear Option"
 
 ## Edit models or paint
 
-The `assets/` directory contains the seven production resources for version 1.1.1. You can build the plugin directly from those files. To change the artwork, edit the Python generators in `tools/` and run the relevant command.
+The `assets/` directory contains the eight production resources for version 1.1.2. You can build the plugin directly from those files. To change the artwork, edit the Python generators in `tools/` and run the relevant command.
 
 ```sh
 python -m pip install numpy scipy Pillow
@@ -52,9 +44,10 @@ python tools/models.py
 python tools/surface_art.py
 python tools/neva_paint.py
 python tools/round_paint.py
+python tools/shilka_paint.py
 ```
 
-The original asset tools used Python with NumPy 2.3.5, SciPy 1.17.0 and Pillow 13.0.0. The model generator writes the three mesh detail levels to `assets/`. The paint generators write the shared surface atlas, round atlas and separate S-125 livery there. Rebuild the plugin to embed updated assets.
+The original asset tools used Python with NumPy 2.3.5, SciPy 1.17.0 and Pillow 13.0.0. The model generator writes the three mesh detail levels to `assets/`. The paint generators write the shared surface atlas, round atlas, S-125 livery and Shilka exterior atlas there. Rebuild the plugin to embed updated assets.
 
 The project embeds `assets/Strela_Gyro.wav` directly. Keep the 44-byte PCM header, one channel, 44.1 kHz and 16-bit samples when editing it. If the sample length changes, update the headless fallback duration in src/GyroSound.cs and the matching audio tests.
 
@@ -70,6 +63,8 @@ Run the game catalogue, inventory, audio and paint tests independently of Unity 
 ```sh
 mcs -out:CatalogKeysTests.exe src/CatalogKeys.cs tests/CatalogKeysTests.cs
 mono CatalogKeysTests.exe
+mcs -out:TubeMouthsTests.exe src/TubeMouths.cs tests/TubeMouthsTests.cs
+mono TubeMouthsTests.exe
 mcs -out:ArcTrackTests.exe src/ArcTrack.cs tests/ArcTrackTests.cs
 mono ArcTrackTests.exe
 mcs -out:MapArcTests.exe src/CatalogKeys.cs tests/SmokeVectors.cs src/ArcTrack.cs src/MapArc.cs tests/MapArcTests.cs
@@ -102,6 +97,22 @@ The optional smoke check uses the production C# trail methods with standalone su
 python tests/check_smoke.py
 ```
 
+## Optional integration tests
+
+The compatibility tests use the real HarmonyX runtime and small stand-ins for the game, registry and optional plugin. They exercise plugin load order, a partial installation, session changes, a failed status lookup, cleanup and restoration of CWSP behaviour. The second test inspects metadata in a local copy of CNO-EVIL without loading the plugin. Set `CNO_DLL` to its path. Run from the project root after building.
+
+```sh
+core="$NUCLEAR_OPTION_DIR/BepInEx/core"
+mcs -r:"$core/0Harmony.dll" -out:CnoBridgeTests.exe src/CatalogKeys.cs src/CnoBridge.cs src/GameRadarLink.cs src/SpawnOrientation.cs src/LaunchWarning.cs src/Salvos.cs src/StationRequest.cs src/GameTargets.cs src/FixedFinStartup.cs tests/CnoBridgeTests.cs
+MONO_PATH="$core" mono CnoBridgeTests.exe
+mcs -r:"$core/Mono.Cecil.dll" -out:OptionalPluginContract.exe tests/OptionalPluginContract.cs
+MONO_PATH="$core" mono OptionalPluginContract.exe bin/Release/S75GroundBattery.dll "$CNO_DLL" "$NUCLEAR_OPTION_DIR/NuclearOption_Data/Managed/Assembly-CSharp.dll" "$core"
+```
+
+The packaged release used Nuclear Option 0.34.6 references and a compile-only Mirage substitute. The game provides Mirage at runtime. Both archives exclude game DLLs and CNO-EVIL.
+
 ## Player guides
 
 The [ten English mission-editor sheets](docs/Guides_EN) include [ADATS](docs/Guides_EN/ADATS.png), [AN/TPS-77](docs/Guides_EN/AN_TPS-77.png), [9K35](docs/Guides_EN/9K35_Strela-10.png), [PAC-1](docs/Guides_EN/PAC-1_Patriot.png) and [PAC-2](docs/Guides_EN/PAC-2_Patriot.png).
+
+The [S-200 sheet](docs/Guides_EN/S-200.png) uses the historical name SA-5 Gammon in its artwork.

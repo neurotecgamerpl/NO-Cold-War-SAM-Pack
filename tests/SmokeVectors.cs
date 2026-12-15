@@ -3,6 +3,7 @@ namespace UnityEngine {
 struct Vector3 {
  public float x,y,z;
  public Vector3(float a,float b,float c){x=a;y=b;z=c;}
+ public static Vector3 zero{get{return new Vector3();}}
  public static Vector3 up{get{return new Vector3(0,1,0);}}
  public static Vector3 forward{get{return new Vector3(0,0,1);}}
  public static Vector3 right{get{return new Vector3(1,0,0);}}

@@ -65,6 +65,7 @@ internal static partial class Registration {
         var kind=two?Kind.PAC2:Kind.PAC1;
         var roles=info.effectiveness;roles.antiMissile=Mathf.Max(1f,roles.antiMissile);info.effectiveness=roles;
         var req=info.targetRequirements;
+        req.minAltitude=Rules.MinimumTargetAltitude(kind);
         req.maxSpeed=float.MaxValue;req.minValue=0f;req.minRange=Rules.Minimum(kind);req.maxRange=two?Rules.Pac2Range:Rules.Pac1Range;req.lineOfSight=false;info.targetRequirements=req;
         var deck=MeshLibrary.Place(vehicle.transform,"PT_Deck",RearHltMount(vehicle,Ground(vehicle),d.length));
         var b=vehicle.gameObject.AddComponent<BatteryUnit>();b.kind=kind;b.unit=vehicle;

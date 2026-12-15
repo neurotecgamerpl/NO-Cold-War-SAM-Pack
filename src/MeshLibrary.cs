@@ -69,16 +69,24 @@ internal static class MeshLibrary {
             adats[i]=new Material(paint[i]){name="ADATS paint "+i};Tint(adats[i],colors[i]);
         }
         if(adats[5].HasProperty("_Smoothness"))adats[5].SetFloat("_Smoothness",.81f);
+        var shilkaAtlas=ReadPaint("S75.ShilkaPaint");
+        var shilka=new Material[8];
+        for(int i=0;i<shilka.Length;i++){
+            var material=new Material(paint[i]){name="Shilka exterior "+i,mainTexture=shilkaAtlas};
+            if(material.HasProperty("_BaseMap"))material.SetTexture("_BaseMap",shilkaAtlas);
+            if(i==5 && material.HasProperty("_Smoothness"))material.SetFloat("_Smoothness",.66f);
+            shilka[i]=material;
+        }
         var loaded=new Dictionary<string,Shape>();
         string[] resources={"S75.Shapes","S75.Shapes1","S75.Shapes2"};
-        for(int level=0;level<resources.Length;level++)ReadLevel(resources[level],level,paint,bodyPaint,hawk,adats,loaded);
+        for(int level=0;level<resources.Length;level++)ReadLevel(resources[level],level,paint,bodyPaint,hawk,adats,shilka,loaded);
         foreach(var pair in loaded)shapes.Add(pair.Key,pair.Value);
     }
     private static void Tint(Material material,Color color){
         material.color=color;
         if(material.HasProperty("_BaseColor"))material.SetColor("_BaseColor",color);
     }
-    private static void ReadLevel(string resource,int level,Material[] paint,Material bodyPaint,Material[] hawk,Material[] adats,Dictionary<string,Shape> loaded){
+    private static void ReadLevel(string resource,int level,Material[] paint,Material bodyPaint,Material[] hawk,Material[] adats,Material[] shilka,Dictionary<string,Shape> loaded){
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
         using(var reader=new BinaryReader(new BufferedStream(new GZipStream(stream,CompressionMode.Decompress),65536))){
 
@@ -94,6 +102,7 @@ internal static class MeshLibrary {
                     if(material<0 || material>=paint.Length)throw new IOException("Unknown material in "+name);
                     materials.Add(name=="PT_Round" && material==0?bodyPaint:
                         name=="HK_Round" && material<3?hawk[material]:
+                        name.StartsWith("ZSU_",StringComparison.Ordinal) && material<shilka.Length?shilka[material]:
                         name.StartsWith("AD_",StringComparison.Ordinal) && !(name=="AD_Round" && material==5)?adats[material]:paint[material]);
                     int nv=reader.ReadInt32(), ni=reader.ReadInt32(), start=vertices.Count;
                     for(int v=0;v<nv;v++){vertices.Add(ReadVector(reader));normals.Add(ReadVector(reader));uv.Add(new Vector2(reader.ReadSingle(),reader.ReadSingle()));}

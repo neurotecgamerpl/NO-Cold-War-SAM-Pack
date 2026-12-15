@@ -27,6 +27,7 @@ internal static partial class Registration {
             info.weaponPrefab=round.unitPrefab;info.description="9M37 infrared game round for the 9K35 Strela-10.";
             info.maxSpeed=GameFlight.StrelaSpeed(0);
             var req=info.targetRequirements;
+            req.minAltitude=Rules.MinimumTargetAltitude(Kind.Strela);
             req.minRange=MobileRackView.Minimum;req.maxRange=MobileRackView.Maximum;info.targetRequirements=req;
             w.info=info;w.missile=round;w.ammo=StrelaLoad.Capacity;w.attachedUnit=v;w.Rearmable=true;
             Member.Set(w,"weaponStation",station);Member.Set(w,"maxAmmo",StrelaLoad.Capacity);
@@ -57,6 +58,7 @@ internal static partial class Registration {
             }
             art.muzzle=cells[0];Member.Set(w,"launchTransforms",cells);
             carrier.vehicleType=VehicleType.IR_SAM;carrier.code="9K35";
+            GameTargets.EnableMissiles(carrier,info);
             carrier.length=6.9f;carrier.width=2.85f;carrier.height=3.9f;
             carrier.description="Mobile infrared game unit. Four ready rounds and eight in reserve. Game range 0.8–5 km.";
             HideOriginal(round.unitPrefab.transform);
@@ -128,22 +130,9 @@ public sealed class MobileRackView:MonoBehaviour {
     private StrelaLoad state;
     internal StrelaLoad load {get{return state??(state=Adats?new StrelaLoad(AdatsStats.Cells,AdatsStats.Capacity):new StrelaLoad());}}
     private GyroSound sound;
-    private readonly List<KeyValuePair<Unit,Missile>> activeRounds=new List<KeyValuePair<Unit,Missile>>();
-    internal void Remember(Unit actor,Missile round){
-        // A solo instance can be rearmed for an entire mission. Prune on
-        // every spawn even if it has no peers querying its active objects.
-        InProgress(null);
-        activeRounds.Add(new KeyValuePair<Unit,Missile>(actor,round));
-    }
-    internal bool InProgress(Unit actor){
-        for(int i=activeRounds.Count-1;i>=0;i--){
-            var entry=activeRounds[i];var round=entry.Value;
-            if(!entry.Key || entry.Key.disabled || !round || round.disabled || !round.gameObject.activeInHierarchy ||
-               round.owner!=art.unit){activeRounds.RemoveAt(i);continue;}
-            if(actor==entry.Key && AdatsContact.Visible(art.unit,art.sensor,actor))return true;
-        }
-        return false;
-    }
+    private readonly MobileRounds activeRounds=new MobileRounds();
+    internal void Remember(Unit actor,Missile round){activeRounds.Remember(art.unit,actor,round);}
+    internal bool InProgress(Unit actor){return activeRounds.Contains(art.unit,actor);}
     private void OnEnable(){if(Adats)AdatsParty.Join(this);}
     private void OnDisable(){
         if(Adats)AdatsParty.Leave(this);

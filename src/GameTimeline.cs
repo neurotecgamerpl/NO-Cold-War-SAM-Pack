@@ -11,9 +11,10 @@ internal static class GameTimeline {
         return IntroValue+(LoopValue-IntroValue)*blend;
     }
     internal static float Width(float t){return t<Intro?1f:.5f;}
-    // A soft clamp for the stock Unity velocity change after the last
-    // animation. Never create speed above the preceding frame or revive a stop.
-    internal static float Coast(float previous,float current,float delta){
+    // Keep the native motor's integrated speed below the cap. The existing
+    // coast adjustment only starts once the powered phase has ended.
+    internal static float FiveSpeed(float previous,float current,float cap,float delta,bool coasting){
+        if(!coasting)return Math.Min(current,cap);
         if(previous<=current || current<.01f || delta<=0f)return current;
         return Math.Max(current,previous*(float)Math.Pow(.985,delta));
     }

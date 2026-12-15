@@ -7,6 +7,7 @@ internal static class CatalogKeys {
     internal const string Prefix="cwsp_";
     private const string Legacy="S75Pack_";
 
+    internal const string Shilka=Prefix+"Shilka";
     internal const string Adats=Prefix+"Adats";
     internal const string CWAR=Prefix+"CWAR";
     internal const string ClamShell=Prefix+"ClamShell";
@@ -33,7 +34,7 @@ internal static class CatalogKeys {
     internal const string TinShield=Prefix+"TinShield";
 
     internal const string AdatsRound=Prefix+"AdatsRound";
-    internal const string FiveV55K=Prefix+"FiveV55K";
+    internal const string FiveV55R=Prefix+"FiveV55R";
     internal const string GammonRound=Prefix+"GammonRound";
     internal const string HawkRound=Prefix+"HawkRound";
     internal const string NevaRound=Prefix+"NevaRound";
@@ -47,11 +48,12 @@ internal static class CatalogKeys {
         HPIR,Hawk,Launcher,MPQ53,Neva,P12,
         P15,P35,PAC1,PAC2,PAR,PRV17,
         S300P,SNR125,SquarePair,Strela10,TPS77,TinShield,
-        AdatsRound,FiveV55K,GammonRound,HawkRound,NevaRound,PAC1Round,
-        PAC2Round,Round,StrelaRound,
+        AdatsRound,FiveV55R,GammonRound,HawkRound,NevaRound,PAC1Round,
+        PAC2Round,Round,StrelaRound,Shilka,
     };
 
     internal static string LegacySeed(string key){
+        if(key==FiveV55R)return Legacy+"FiveV55K";
         return Legacy+key.Substring(Prefix.Length);
     }
 
@@ -65,8 +67,7 @@ internal static class CatalogKeys {
         }
         private string Resolve(string key){
             string current;
-            if(key!=null && key.StartsWith(Legacy,StringComparison.OrdinalIgnoreCase)
-               && aliases.TryGetValue(key,out current))return current;
+            if(key!=null && aliases.TryGetValue(key,out current))return current;
             return key;
         }
         public bool Equals(string a,string b){return Original.Equals(Resolve(a),Resolve(b));}
@@ -84,9 +85,15 @@ internal static class CatalogKeys {
         var occupied=new HashSet<string>(table.Keys,StringComparer.OrdinalIgnoreCase);
         foreach(string key in All){
             if(!table.ContainsKey(key))continue;
-            string old=LegacySeed(key);
+            string old=Legacy+key.Substring(Prefix.Length);
             // Give an explicit entry from another plugin priority over an alias.
             if(!occupied.Contains(old))aliases.Add(old,key);
+        }
+        if(table.ContainsKey(FiveV55R)){
+            foreach(string prefix in new[]{Prefix,Legacy}){
+                string old=prefix+"FiveV55K";
+                if(!occupied.Contains(old))aliases.Add(old,FiveV55R);
+            }
         }
         if(aliases.Count==0)return table;
         return new Dictionary<string,T>(table,new LegacyComparer(table.Comparer,aliases));

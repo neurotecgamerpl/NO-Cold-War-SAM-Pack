@@ -33,7 +33,7 @@ class Missile:Unit {
 namespace S75Pack {
     static class Rules {
         internal const float Pac2Range=160000,Pac1Range=70000;
-        internal static bool PatriotRound(Missile m){return Is(m,"cwsp_PAC1Round") || Is(m,"cwsp_PAC2Round");}
+        internal static bool HasMapArc(Missile m){return Is(m,"cwsp_FiveV55R") ||  Is(m,"cwsp_PAC1Round") || Is(m,"cwsp_PAC2Round");}
         internal static bool Is(Missile m,string key){return m.key==key;}
     }
 }
@@ -97,7 +97,7 @@ static class MapArcTests {
     static void Main(){
         var m=new Missile{key="cwsp_PAC1Round",LocalSim=true,motion=new MapArc()};
         var a=new Unit();
-        foreach(string variant in new[]{"cwsp_PAC1Round","cwsp_PAC2Round"}){
+        foreach(string variant in new[]{"cwsp_PAC1Round","cwsp_PAC2Round","cwsp_FiveV55R"}){
             Playback(variant);
             m.key=variant;
             foreach(float distance in new[]{5000,20000,25000,30000,31000,39999,40000,40001,41000,50000,70000}){

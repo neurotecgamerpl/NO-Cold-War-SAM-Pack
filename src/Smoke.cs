@@ -5,6 +5,9 @@ namespace S75Pack {
 internal enum CloudKind { Core, Wake, Launch, Dust }
 internal static class Smoke {
     private static Material material;
+    internal static Vector3 Wind {
+        get {var level=LevelInfo.i;return level?level.GetWind():Vector3.zero;}
+    }
     internal static Material Material(){
         if(material)return material;
         Shader shader=Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default");
@@ -54,7 +57,7 @@ internal static class Smoke {
         var colors=ps.colorOverLifetime;colors.enabled=true;colors.color=new ParticleSystem.MinMaxGradient(gradient);
         var renderer=ps.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=mat;renderer.maxParticleSize=1;
         renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;renderer.sortMode=ParticleSystemSortMode.Distance;
-        root.AddComponent<CloudLighting>().Bind(renderer);
+        root.AddComponent<CloudEnvironment>().Bind(renderer,ps);
         ps.Play();return ps;
     }
     internal static void Launch(Vector3 nozzle,Vector3 direction){
@@ -130,6 +133,12 @@ public sealed class FlightSmoke:MonoBehaviour {
     private Vector3 lastScenePosition;
     private void UpdateArtwork(){
         if(!graphics)graphics=Artwork(transform);
+        // UnitMapIcon reads the unit transform's world yaw. Keep the nose on
+        // that parent for prefabs whose artwork uses its native forward axis.
+        if(inheritUnitRotation){
+            graphics.localRotation=Quaternion.identity;
+            return;
+        }
         var origin=Datum.origin;
         Vector3 pos=origin?origin.InverseTransformPoint(transform.position):transform.position;
         Vector3 travel=pos-lastScenePosition;
@@ -144,6 +153,7 @@ public sealed class FlightSmoke:MonoBehaviour {
         lastScenePosition=pos;hasSample=true;
     }
     public bool singleStage,neva,shortTrail,hawk;
+    public bool inheritUnitRotation;
     private Transform shortRoot;
     // Serialized on the local artwork prefab. All other trails default to full size.
     public float visualScale=1f;
@@ -211,7 +221,7 @@ public sealed class FlightSmoke:MonoBehaviour {
         // FloatingOrigin moves the local trail root with the scene. Drop a sample only for a genuine teleport.
         float maxSegment=Mathf.Max(350f,missile.speed*Mathf.Max(Time.deltaTime,.02f)*3f+100f);
         if(length<=maxSegment){
-            // The trail is fixed in the scene's floating-origin frame.
+            // Spawn points are in the floating-origin frame. Wind acts on the emitted particles.
             // Sample the entire segment. Scale only particle footprints, gaps
             // and the small connecting ribbon, never the positions of old puffs.
             Vector3 direction=delta/length;float first;

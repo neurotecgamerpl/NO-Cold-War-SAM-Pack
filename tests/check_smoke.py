@@ -25,6 +25,7 @@ class Transform {
  public Vector3 localPosition{ get{return position;}set{position=value;} }
  public Vector3 InverseTransformPoint(Vector3 v){return v-position;}
  public Vector3 TransformVector(Vector3 v){return v;}
+ public Vector3 InverseTransformVector(Vector3 v){return v;}
  public Vector3 TransformPoint(Vector3 v){return v+position;}
 }
 class Line {
@@ -43,7 +44,8 @@ class Samples {
 class Time {public static float time=0f,deltaTime=0f;}
 class NearRibbon {
  public Line line=new Line();
- float nextLight=1e9f;
+ float nextLight=1e9f,lastSampleTime;
+ Vector3 windOffset;
  List<Vector3> history=new List<Vector3>();
  void SetLight(Vector3 worldHead){}
  float step,maxLength;
@@ -62,6 +64,7 @@ class Cloud {
 }
 class CloudPoint {public Vector3 pos,vel;public float size,life;}
 class Smoke {
+ public static Vector3 Wind;
  public static void Puff(Cloud sys,Vector3 p,Vector3 v,float size,float life,Color col){
    sys.points.Add(new CloudPoint{pos=p,vel=v,size=size,life=life});
  }
@@ -76,12 +79,67 @@ class Trail {
  private const float CoreStep=2.2f,WakeStep=6.5f;
  public Trail(float scale){visualScale=scale;ribbon=new NearRibbon(scale);}
 """
+# Exercise the exact Unity module setter and mission accessor with a mutable weather stub.
+environment=src.joinpath("SmokeLight.cs").read_text()
+motion=environment[environment.index("    private void UpdateWind()"):environment.index("    private void UpdateTint()")]
+weather=s[s.index("    internal static Vector3 Wind {"):s.index("    internal static Material Material()")]
+pre=pre.replace(" public static Vector3 Wind;",weather)
+pre=pre.replace("class Trail {", """class LevelInfo {
+ public static LevelInfo i;
+ public Vector3 wind;
+ public Vector3 GetWind(){return wind;}
+ public static implicit operator bool(LevelInfo level){return level!=null;}
+}
+class Flow {
+ public float x,y,z;
+ public bool enabled;
+}
+class Particles {
+ public readonly Flow velocityOverLifetime=new Flow();
+ public static implicit operator bool(Particles ps){return ps!=null;}
+}
+class CloudEnvironment {
+ public Particles particles=new Particles();
+ private Vector3 appliedWind;
+""" + motion.replace("private void UpdateWind()","public void UpdateWind()") + "}\nclass Trail {")
+assert "motion.space=ParticleSystemSimulationSpace.World;" in environment
+assert "root.AddComponent<CloudEnvironment>().Bind(renderer,ps)" in s
 pre+=s[s.index('    private void DrawTo'):s.index('    private void DropPod')].replace('private void DrawTo','public void DrawTo')
 pre+='''}
 class Checks {
  static void Require(bool ok,string condition){if(!ok)throw new Exception(condition);}
  static void Main(){
+   var cloud=new CloudEnvironment();var flow=cloud.particles.velocityOverLifetime;
+   cloud.UpdateWind();Require(!flow.enabled,"no active mission");
+   LevelInfo.i=new LevelInfo();
+   LevelInfo.i.wind=new Vector3(3,0,-12);cloud.UpdateWind();
+   Require(flow.enabled && flow.x==3 && flow.y==0 && flow.z==-12,"cloud uses mission wind in world axes");
+   LevelInfo.i.wind=new Vector3(-2,1,7);cloud.UpdateWind();
+   Require(flow.enabled && flow.x==-2 && flow.y==1 && flow.z==7,"live cloud responds to wind change");
+   LevelInfo.i.wind=new Vector3();cloud.UpdateWind();Require(!flow.enabled,"calm restores intrinsic particle motion");
  foreach(int rate in new[]{15,30,60,144}){
+   Time.time=0f;
+   var windy=new NearRibbon(1f);
+   var still=new NearRibbon(1f);
+   var compact=new NearRibbon(.27f,true);
+   for(int f=0;f<=rate;f++){
+     Time.time=(float)f/rate;
+     var nozzle=new Vector3(12*Time.time,0,0);
+     LevelInfo.i.wind=new Vector3(0,0,6);windy.Draw(nozzle);
+     compact.Draw(new Vector3(900*Time.time,0,0));
+     Require(compact.line.Length()<=30.001f,"wind respects compact trail length");
+     LevelInfo.i.wind=new Vector3();still.Draw(nozzle);
+   }
+   Require(windy.line.positionCount>1 && (windy.line.pt[0]-new Vector3(12,0,0)).magnitude<.001f,"anchored windy head");
+   Require(Math.Abs(windy.line.pt[windy.line.positionCount-1].z-6)<.002f,"six metres of drift in one second");
+   Require(Math.Abs(still.line.pt[still.line.positionCount-1].z)<.001f,"calm air");
+   LevelInfo.i.wind=new Vector3(0,0,-6);
+   for(int f=1;f<=rate;f++){
+     Time.time=1f+(float)f/rate;windy.Draw(new Vector3(12*Time.time,0,0));
+   }
+   Require(Math.Abs(windy.line.pt[windy.line.positionCount-1].z)<.003f,"wind reversal moves existing samples");
+   LevelInfo.i.wind=new Vector3();Time.time=0;
+
    var ad=new NearRibbon(.27f,true);
    for(int f=0;f<=rate*3;f++){
      ad.Draw(new Vector3(900f*f/rate,12*(float)Math.Sin(f*.25),0));

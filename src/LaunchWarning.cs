@@ -16,12 +16,14 @@ internal static class LaunchWarning {
     }
     // Target assignment may run inside Spawner before UnitRegistry or the cockpit can resolve the object.
     static bool Prefix(Aircraft __0,Missile __1){
+        if(CnoBridge.ControlsWarnings){return true;}
         bool delayed=Rules.Is(__1,CatalogKeys.PAC2Round);
         if(!delayed && !Rules.ImmediatePilotWarning(__1))return true;
         return Ready(__1) && (!delayed || Inside(__0,__1));
     }
     static void Postfix(Aircraft __0,Missile __1,List<Missile> ___unknownMissiles,List<Missile> ___knownMissiles,
                         Action<MissileWarning.OnMissileWarning> ___onMissileWarning){
+        if(CnoBridge.ControlsWarnings){return;}
         bool delayed=Rules.Is(__1,CatalogKeys.PAC2Round);
         bool shouldAlert=delayed?Inside(__0,__1):Rules.ImmediatePilotWarning(__1);
         if(!shouldAlert || !Ready(__1))return;
@@ -32,6 +34,7 @@ internal static class LaunchWarning {
         if(___onMissileWarning!=null)___onMissileWarning(new MissileWarning.OnMissileWarning{missile=__1});
     }
     internal static void Assigned(Missile missile,Unit target){
+        if(CnoBridge.ControlsWarnings){return;}
         bool delayed=Rules.Is(missile,CatalogKeys.PAC2Round);
         if(!delayed && !Rules.ImmediatePilotWarning(missile))return;
         var delivery=missile.GetComponent<PilotWarningDelivery>();
@@ -55,6 +58,7 @@ public sealed class PilotWarningDelivery:MonoBehaviour {
         if(enabled)Update();
     }
     private void Update(){
+        if(CnoBridge.ControlsWarnings){enabled=false;return;}
         if(!round || round.disabled){enabled=false;return;}
         if(!aircraft){
             if(!round.targetID.IsValid){enabled=false;return;}

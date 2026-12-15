@@ -11,6 +11,7 @@ internal static class RoundSetup {
     internal const float NevaBoost=2.5f,NevaSustain=18f,NevaTail=3.045f,NevaSecondTail=1.17f;
     internal const float BoosterSeconds=6f,SecondBoostSeconds=3f,SecondSeconds=22f;
     internal const float GammonSustain=150f,FiveSeconds=8f,HawkSeconds=GameTimeline.Total,TubePopSeconds=.48f;
+    private const float FiveMotorScale=3f;
     internal const float S75Axial=11.2f/10.52f,GammonAxial=10.8f/11.065f,PodOffset=.595f*.43f/.375f;
     internal const float FiveTail=2.649f*7.2f/5.46f,HawkTail=2.53f*5.05f/5.09f,PatriotTail=2.73f*5.8f/5.40f;
     private static readonly MethodInfo copy=typeof(object).GetMethod("MemberwiseClone",BindingFlags.NonPublic|BindingFlags.Instance);
@@ -20,6 +21,7 @@ internal static class RoundSetup {
         if(adats)Member.Set(m,"gLimit",AdatsStats.Limit(0));
         if(strela)Member.Set(m,"gLimit",18f);
         if(neva)Member.Set(m,"gLimit",13f);
+        if(five)FixedFinStartup.Configure(m);
         var loaded=adats?AdatsStats.Loaded:strela?45f:neva?980f:pac!=0?914f:hawk?635f:five?1500f:gammon?7100f:2250f;
         var dry=adats?AdatsStats.Dry:strela?27f:neva?350f:pac!=0?400f:hawk?343f:five?575f:gammon?1600f:630f;
         round.length=adats?AdatsStats.Length:strela?2.2f:neva?6.1f:pac!=0?5.8f:hawk?5.05f:five?7.2f:gammon?10.8f:11.2f;
@@ -55,7 +57,7 @@ internal static class RoundSetup {
             Member.Set(loop,"audioSources",StrelaAudio.Sources(Member.Get<AudioSource[]>(loop,"audioSources"),null,true,Member.Get<AudioSource>(m,"flightSound")));
             motors.SetValue(intro,0);motors.SetValue(loop,1);
         }else if(adats || five || pac!=0){
-            var motor=Phase(stages[0],adats?AdatsStats.Burn:pac!=0?12f:FiveSeconds,total,1f,false);
+            var motor=Phase(stages[0],adats?AdatsStats.Burn:pac!=0?12f:FiveSeconds,total,five?FiveMotorScale:1f,false);
             Member.Set(motor,"topSpeed",adats?GameFlight.AdatsSpeed(0):pac!=0?GameFlight.PatriotSpeed(0,pac==2):GameFlight.TopSpeed(0,false,true));
             Member.Set(motor,"delayTimer",five?TubePopSeconds:0f);
             motors.SetValue(motor,0);
@@ -102,8 +104,12 @@ internal static class RoundSetup {
                 Member.Set(motors.GetValue(i),"particleSystems",jets.ToArray());
             }
         }
-        foreach(var extra in m.GetComponentsInChildren<VLSBooster>(true))Object.DestroyImmediate(extra);
-        m.boosterIsAttached=false;field.SetValue(m,motors);
+        if(!five){
+            foreach(var extra in m.GetComponentsInChildren<VLSBooster>(true))Object.DestroyImmediate(extra);
+        }
+        // The stock component sets this flag from Unit.onInitialize on each spawned instance.
+        m.boosterIsAttached=false;
+        field.SetValue(m,motors);
         m.gameObject.AddComponent<PackBurnMass>().dryMass=dry;
         if(!adats && !strela && !neva && !five && !hawk && pac==0){
             string code=gammon?"GPO2P":"PAB250";

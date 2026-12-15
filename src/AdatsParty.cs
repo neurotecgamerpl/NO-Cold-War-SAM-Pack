@@ -64,7 +64,10 @@ internal static class AdatsParty {
         return true;
     }
     internal static void Spawned(Missile round,Unit actor,Unit owner){
-        if(!actor || !Rules.AdatsRound(round) || !Rules.Is(owner,CatalogKeys.Adats) || !owner.IsServer)return;
+        if(!actor || !owner || !owner.IsServer)return;
+        bool mobile=Rules.Is(owner,CatalogKeys.Adats) && Rules.AdatsRound(round) ||
+                    Rules.Is(owner,CatalogKeys.Strela10) && Rules.StrelaRound(round);
+        if(!mobile)return;
         var view=owner.GetComponent<MobileRackView>();
         if(view)view.Remember(actor,round);
     }

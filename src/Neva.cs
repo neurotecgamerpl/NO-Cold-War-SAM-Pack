@@ -57,7 +57,7 @@ internal static partial class Registration {
 
     private static void NevaRadar(BatteryUnit b,Transform parent,float ground,VehicleDefinition d){
         d.code="SNR-125";
-        d.description="Stationary S-125 game station. Tracks one contact at a time within 40 km.";
+        d.description="S-125 game station. Requires an allied search radar within 1 km. Tracks one contact at a time within 40 km.";
         var baseArt=MeshLibrary.Place(parent,"Neva_Trailer",Vector3.up*ground);
         b.yaw=MeshLibrary.Place(baseArt,"Neva_Platform",Vector3.up*2.61f);
         b.pitch=MeshLibrary.Place(b.yaw,"Neva_Antenna",Vector3.up*2.06f);

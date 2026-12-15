@@ -12,7 +12,8 @@ internal sealed class NearRibbon {
     private readonly Gradient tint=new Gradient();
     private readonly GradientAlphaKey[] alpha={new GradientAlphaKey(.72f,0),new GradientAlphaKey(.80f,.36f),new GradientAlphaKey(0,1)};
     private readonly GradientColorKey[] colors=new GradientColorKey[4];
-    private float nextLight;
+    private float nextLight,lastSampleTime;
+    private Vector3 windOffset;
     internal NearRibbon(Transform parent,Material sprite,float visualScale,bool compact=false){
         maxLength=65f*visualScale;step=2.5f*visualScale;
         if(compact){
@@ -49,20 +50,25 @@ internal sealed class NearRibbon {
         line.colorGradient=tint;
     }
     internal void SetWidth(float scale){line.widthMultiplier=scale;}
-    internal void Reset(){history.Clear();line.positionCount=0;}
+    internal void Reset(){history.Clear();windOffset=Vector3.zero;line.positionCount=0;}
     internal void Draw(Vector3 head){
         if(Time.time>=nextLight)SetLight(line.transform.TransformPoint(head));
-        if(history.Count==0){history.Add(head);return;}
-        Vector3 last=history[history.Count-1];float traveled=(head-last).magnitude;
+        float now=Time.time;
+        if(history.Count==0){lastSampleTime=now;history.Add(head);return;}
+        // Store trail samples in the moving air frame. Keep the rendered head at the nozzle.
+        windOffset+=line.transform.InverseTransformVector(Smoke.Wind)*Mathf.Max(0f,now-lastSampleTime);
+        lastSampleTime=now;
+        Vector3 sample=head-windOffset;
+        Vector3 last=history[history.Count-1];float traveled=(sample-last).magnitude;
         // Interpolate at low frame rates; bound history if an entire strip was crossed in one frame.
         if(traveled>=step){
-            int n=Mathf.FloorToInt(traveled/step);Vector3 dir=(head-last)/traveled;
+            int n=Mathf.FloorToInt(traveled/step);Vector3 dir=(sample-last)/traveled;
             for(int i=Mathf.Max(1,n-28);i<=n;i++)history.Add(last+dir*(step*i));
         }
         if(history.Count>32)history.RemoveRange(0,history.Count-32);
         line.positionCount=history.Count+1;line.SetPosition(0,head);Vector3 prev=head;float length=0;int written=1;
         for(int i=history.Count-1;i>=0;i--){
-            Vector3 p=history[i];float d=(p-prev).magnitude;
+            Vector3 p=history[i]+windOffset;float d=(p-prev).magnitude;
             if(d<.001f)continue;
             if(length+d>=maxLength){line.SetPosition(written++,Vector3.Lerp(prev,p,(maxLength-length)/d));break;}
             line.SetPosition(written++,p);length+=d;prev=p;

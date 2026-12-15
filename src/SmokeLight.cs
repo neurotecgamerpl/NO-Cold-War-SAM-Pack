@@ -16,19 +16,33 @@ internal static class SmokeLight {
     }
 }
 
-// One property block per cloud also recolours particles already emitted when time changes.
-// It stays on the cloud after the projectile disappears, including during the final fade.
-public sealed class CloudLighting:MonoBehaviour {
+// Keep sampling the mission while detached clouds fade after the emitter has gone away.
+public sealed class CloudEnvironment:MonoBehaviour {
     private Renderer cloud;
     private MaterialPropertyBlock block;
     private float nextUpdate;
-    internal void Bind(Renderer renderer){
+    private ParticleSystem particles;
+    private Vector3 appliedWind;
+    internal void Bind(Renderer renderer,ParticleSystem system){
+        particles=system;
+        var motion=particles.velocityOverLifetime;
+        motion.space=ParticleSystemSimulationSpace.World;
+        UpdateWind();
         cloud=renderer;
         block=new MaterialPropertyBlock();
         UpdateTint();
     }
     private void LateUpdate(){
+        UpdateWind();
         if(cloud && Time.time>=nextUpdate)UpdateTint();
+    }
+    private void UpdateWind(){
+        Vector3 wind=Smoke.Wind;
+        if(!particles || wind.Equals(appliedWind))return;
+        var motion=particles.velocityOverLifetime;
+        motion.x=wind.x;motion.y=wind.y;motion.z=wind.z;
+        motion.enabled=wind.sqrMagnitude>0f;
+        appliedWind=wind;
     }
     private void UpdateTint(){
         nextUpdate=Time.time+.25f;

@@ -9,6 +9,7 @@ public sealed class GameFlight:MonoBehaviour {
     private const float SeaTurn=7.5f,HighTurn=2f,HighAltitude=20000f,ScatterRadius=30f;
     private bool sampled;
     private Vector3 trackingOffset;
+    internal float PeakMach {get;private set;}
     internal static float TopSpeed(float altitude,bool gammon=false,bool five=false){
         return (five?5.5f:gammon?5f:MaxMach)*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));
     }
@@ -37,20 +38,24 @@ public sealed class GameFlight:MonoBehaviour {
         return trackingOffset;
     }
     private static readonly WaitForFixedUpdate afterPhysics=new WaitForFixedUpdate();
-    private void OnEnable(){sampled=false;StartCoroutine(TrackSpeed());}
+    private void OnEnable(){sampled=false;PeakMach=0f;StartCoroutine(TrackSpeed());}
     private void OnDisable(){StopAllCoroutines();}
     private IEnumerator TrackSpeed(){
         var round=GetComponent<Missile>();
+        bool reportPeak=Rules.Is(round,CatalogKeys.FiveV55R);
         while(round && !round.disabled){
             // After Unity integrates this tick's native motor, drag and gravity.
             float previousSpeed=round.rb?round.rb.velocity.magnitude:0f;
             yield return afterPhysics;
             ApplySpeed(round,previousSpeed,Time.fixedDeltaTime);
+            if(reportPeak && round && round.IsServer && round.LocalSim && !round.disabled && round.rb){
+                float sound=LevelInfo.GetSpeedOfSound(Mathf.Max(0f,Altitude(round)));
+                if(sound>0f)PeakMach=Mathf.Max(PeakMach,round.rb.velocity.magnitude/sound);
+            }
         }
     }
     // Fractions of the game speed cap at each visual phase boundary.
-    internal static float PoweredFraction(float age,bool gammon=false,bool five=false){
-        if(five)return Mathf.Clamp01((age-RoundSetup.TubePopSeconds)/RoundSetup.FiveSeconds);
+    internal static float PoweredFraction(float age,bool gammon=false){
         if(age<=RoundSetup.BoosterSeconds)
             return Mathf.Lerp(0f,.45f,age/RoundSetup.BoosterSeconds);
         float secondAge=age-RoundSetup.BoosterSeconds;
@@ -66,7 +71,8 @@ public sealed class GameFlight:MonoBehaviour {
         if(!round || round.disabled || !round.LocalSim)return;
         var body=round.rb;if(!body || body.isKinematic)return;
         bool gammon=Rules.Is(round,CatalogKeys.GammonRound);
-        bool five=Rules.Is(round,CatalogKeys.FiveV55K);
+        bool five=Rules.Is(round,CatalogKeys.FiveV55R);
+        if(five && round.boosterIsAttached)return;
         bool neva=Rules.NevaRound(round),strela=Rules.StrelaRound(round),adats=Rules.AdatsRound(round);
         bool hawk=Rules.Is(round,CatalogKeys.HawkRound);
         bool pac=Rules.PatriotRound(round);
@@ -79,8 +85,9 @@ public sealed class GameFlight:MonoBehaviour {
         float speed=velocity.magnitude;
         if(speed<.01f)return;
         float adjusted=Mathf.Min(speed,cap);
-        if(five && !powered && round.timeSinceSpawn>=RoundSetup.TubePopSeconds+RoundSetup.FiveSeconds){
-            adjusted=GameTimeline.Coast(previousSpeed,speed,step);
+        if(five){
+            bool coasting=!powered && round.timeSinceSpawn>=RoundSetup.TubePopSeconds+RoundSetup.FiveSeconds;
+            adjusted=GameTimeline.FiveSpeed(previousSpeed,speed,cap,step,coasting);
         }else if(hawk){
             if(round.timeSinceSpawn>=GameTimeline.Total)return;
             if(powered)adjusted=Mathf.Max(Mathf.Min(previousSpeed,cap),cap*(GameTimeline.HawkValue(round.timeSinceSpawn)/GameTimeline.LoopValue));
@@ -90,9 +97,9 @@ public sealed class GameFlight:MonoBehaviour {
             adjusted=Mathf.Min(cap,Mathf.Max(previousSpeed,cap*StrelaFraction(round.timeSinceSpawn)));
         }else if(neva && powered){
             adjusted=Mathf.Min(cap,Mathf.Max(previousSpeed,cap*NevaFraction(round.timeSinceSpawn)));
-        }else if(!hawk && powered && step>0f && (!five || round.timeSinceSpawn>=RoundSetup.TubePopSeconds)){
-            float now=pac?Mathf.Clamp01(round.timeSinceSpawn/12f):PoweredFraction(round.timeSinceSpawn,gammon,five);
-            float before=pac?Mathf.Clamp01((round.timeSinceSpawn-step)/12f):PoweredFraction(round.timeSinceSpawn-step,gammon,five);
+        }else if(!hawk && powered && step>0f){
+            float now=pac?Mathf.Clamp01(round.timeSinceSpawn/12f):PoweredFraction(round.timeSinceSpawn,gammon);
+            float before=pac?Mathf.Clamp01((round.timeSinceSpawn-step)/12f):PoweredFraction(round.timeSinceSpawn-step,gammon);
             float gain=cap*(now-before);
             // Bound stock acceleration per physics tick as well as the speed support.
             // Neither crossing a phase boundary nor reacquiring thrust can jump ahead.
@@ -118,7 +125,7 @@ internal static class GameTurn {
 internal static class GameSpeedInfo {
     static bool Prefix(Missile __instance,float __0,float __1,ref float __result){
         bool gammon=Rules.Is(__instance,CatalogKeys.GammonRound);
-        bool five=Rules.Is(__instance,CatalogKeys.FiveV55K);
+        bool five=Rules.Is(__instance,CatalogKeys.FiveV55R);
         if(Rules.AdatsRound(__instance)){__result=GameFlight.AdatsSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
         if(Rules.StrelaRound(__instance)){__result=GameFlight.StrelaSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
         if(Rules.NevaRound(__instance)){__result=GameFlight.NevaSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
@@ -131,7 +138,7 @@ internal static class GameSpeedInfo {
 [HarmonyPatch(typeof(Missile),"SetAimpoint")]
 internal static class GameScatter {
     static void Prefix(Missile __instance,Unit ___target,ref GlobalPosition __0){
-        if(!___target || !Rules.Is(__instance,CatalogKeys.Round) || !__instance.LocalSim)return;
+        if(!___target || !Rules.Is(__instance,CatalogKeys.Round) || !__instance.LocalSim || CnoBridge.ControlsTracking)return;
         var settings=__instance.GetComponent<GameFlight>();
         if(settings)__0+=settings.TrackingOffset();
     }

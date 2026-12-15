@@ -13,7 +13,16 @@ internal sealed class ShotSlot {
         dedicated=null;patriotStation=null;
     }
     internal Missile round;
+    // A profile may release its tracking record before Unity despawns the object.
+    // Keep the original reservation occupied until that instance is disabled.
+    internal Missile spawnedObject;
+    internal bool Occupied { get { return spawnedObject && !spawnedObject.disabled && spawnedObject.gameObject.activeInHierarchy; } }
     internal bool pending;
+    // S-300P uses one local event token per rack. Native station timing controls the next cell.
+    internal bool localEvent;
+    internal int completedFrame=-1;
+    internal bool EventBusy { get { return pending || completedFrame==Time.frameCount; } }
+    internal void CompleteEvent(){completedFrame=Time.frameCount;pending=false;}
     internal float handoffUntil;
     internal void Released(){
         FreeChannel();round=null;pending=false;handoffUntil=Time.time+5f;
@@ -25,16 +34,20 @@ internal static class Salvos {
         for(int i=slots.Count-1;i>=0;i--){
             var slot=slots[i];
             if(!slot.target || slot.target.disabled || !slot.side){slot.FreeChannel();slots.RemoveAt(i);continue;}
-            if(!slot.pending && !slot.round && Time.time>=slot.handoffUntil){slot.FreeChannel();slots.RemoveAt(i);continue;}
+            if(!slot.pending && !slot.round && !slot.Occupied && Time.time>=slot.handoffUntil){slot.FreeChannel();slots.RemoveAt(i);continue;}
             if(slot.side==side && slot.target==target)return slot;
         }
         return null;
     }
-    internal static bool Committed(FactionHQ side,Unit target){
-        var slot=Lookup(side,target);
-        return slot!=null && (slot.pending || (slot.round && !slot.round.disabled && slot.round.gameObject.activeInHierarchy));
+    internal static bool Committed(Unit owner,Unit target){
+        // The native turret refreshes its selection in the same frame as Fire.
+        // A rack event never reserves an object on the director's list.
+        if(Rules.Is(owner,CatalogKeys.S300P))return false;
+        var slot=Lookup(owner.NetworkHQ,target);
+        return slot!=null && (slot.pending || slot.Occupied);
     }
     internal static bool Available(BatteryUnit b,Unit target){
+        if(Rules.Is(b.unit,CatalogKeys.S300P))return true;
         if(Rules.PatriotLauncher(b.kind)){
             if(!b.Controller)return false;
             int active=0;
@@ -48,7 +61,7 @@ internal static class Salvos {
         var slot=Lookup(b.unit.NetworkHQ,target);
         if(slot==null)return true;
         if(slot.round && (slot.round.disabled || !slot.round.gameObject.activeInHierarchy))slot.Released();
-        if(slot.pending || slot.round)return false;
+        if(slot.pending || slot.round || slot.Occupied)return false;
         if(slot.shooter!=b || Time.time>=slot.handoffUntil)return true;
         foreach(var other in SceneItems.Launchers){
             if(!other || other==b || !other.unit || other.unit.disabled || other.unit.NetworkHQ!=b.unit.NetworkHQ ||
@@ -59,6 +72,11 @@ internal static class Salvos {
         return true;
     }
     internal static ShotSlot Reserve(BatteryUnit b,Unit target){
+        if(Rules.Is(b.unit,CatalogKeys.S300P)){
+            if(b.stationEvent.EventBusy)return null;
+            b.stationEvent.pending=true;
+            return b.stationEvent;
+        }
         if(!Available(b,target))return null;
         var slot=Lookup(b.unit.NetworkHQ,target);
         if(slot==null){slot=new ShotSlot{side=b.unit.NetworkHQ,target=target};slots.Add(slot);}
@@ -68,11 +86,13 @@ internal static class Salvos {
     }
     internal static void Rollback(ShotSlot slot){
         if(slot==null || !slot.pending)return;
+        if(slot.localEvent){slot.pending=false;return;}
         slot.FreeChannel();slot.pending=false;
         if(!slot.shooter || Time.time>=slot.handoffUntil)slots.Remove(slot);
     }
     internal static void Spawned(Missile round,Unit target,Unit owner){
         if(!round || !target || !owner || !owner.IsServer || !Rules.Launcher(owner) || !SpawnOrientation.IsPackRound(round))return;
+        if(Rules.Is(owner,CatalogKeys.S300P))return;
         var track=round.GetComponent<ShotLifetime>();
         if(!track || track.slot!=null)return;
         var slot=Lookup(owner.NetworkHQ,target);
@@ -84,10 +104,20 @@ internal static class Salvos {
 }
 [HarmonyPatch(typeof(Spawner),"SpawnMissile",new[]{typeof(MissileDefinition),typeof(Vector3),typeof(Quaternion),typeof(Vector3),typeof(Unit),typeof(Unit)})]
 internal static class ShotSpawn {
-    static void Postfix(Missile __result,Unit __4,Unit __5){Salvos.Spawned(__result,__4,__5);AdatsParty.Spawned(__result,__4,__5);}
+    static void Postfix(Missile __result,Unit __4,Unit __5){
+        if(__result && __5 && __5.IsServer && Rules.Is(__5,CatalogKeys.S300P)){
+            var rack=__5.GetComponent<BatteryUnit>();
+            if(rack && rack.stationEvent.pending)rack.stationEvent.CompleteEvent();
+        }
+        Salvos.Spawned(__result,__4,__5);AdatsParty.Spawned(__result,__4,__5);
+        if(__result && __5 && __5.IsServer && (Rules.Is(__5,CatalogKeys.Launcher) || Rules.Is(__5,CatalogKeys.S300P)))
+            Plugin.Log.LogInfo("CWSP | "+(Rules.Is(__5,CatalogKeys.S300P)?"5V55R":"S-75")+" | spawned="+__result.persistentID+" launcher="+__5.persistentID+
+                " requested="+(__4?__4.persistentID.ToString():"none")+" assigned="+__result.targetID);
+    }
 }
 public sealed class ShotLifetime:MonoBehaviour {
     internal ShotSlot slot;
+    private ShotSlot spawnSlot;
     private Missile round;
     private Radar sourceAtLaunch;
     private Unit targetAtLaunch;
@@ -99,19 +129,24 @@ public sealed class ShotLifetime:MonoBehaviour {
     private float missingSince=-1f,missSince=-1f,nextCheck;
     private bool hadLiveTrack;
     internal void Bind(ShotSlot owner,Missile m){
+        spawnSlot=owner;owner.spawnedObject=m;
         slot=owner;round=m;missingSince=-1;
-        pinned=Rules.NevaRound(m) || Rules.Is(m,CatalogKeys.FiveV55K) || Rules.Is(m,CatalogKeys.HawkRound);
+        pinned=Rules.NevaRound(m) || Rules.Is(m,CatalogKeys.HawkRound);
         if(pinned){sourceAtLaunch=owner.shooter.unit.radar as Radar;targetAtLaunch=owner.target;}
     }
     private void Start(){
         round=GetComponent<Missile>();
-        if(slot==null && round && round.IsServer && round.owner)
+        if(slot==null && round && round.IsServer && round.owner && !Rules.Is(round.owner,CatalogKeys.S300P))
             Salvos.Spawned(round,Member.Get<Unit>(round,"target"),round.owner);
     }
     private void Update(){
         if(!round || !round.IsServer || Time.time<nextCheck)return;
         nextCheck=Time.time+.10f;
-        if(!round.disabled && ConfirmedMiss()){
+        // Do not retire a Unity object twice. Keep slot cleanup below active
+        // even when the game or CNO owns the object's lifetime.
+        if(CnoBridge.ControlsLifetime){
+            hadLiveTrack=false;missSince=-1f;
+        }else if(!round.disabled && ConfirmedMiss()){
             Release();
             round.Detonate(round.rb.velocity,false,false);
             return;
@@ -131,7 +166,10 @@ public sealed class ShotLifetime:MonoBehaviour {
             DropPatriotContact();return;
         }
         if(!round || round.disabled || !slot.target || slot.target.disabled || !slot.target.NetworkHQ ||
-           slot.side==slot.target.NetworkHQ || round.targetID!=slot.target.persistentID){Release();return;}
+           slot.side==slot.target.NetworkHQ){Release();return;}
+        // The game can clear the target ID while the original S-75 still exists.
+        // Leave cleanup to retirement or OnDisable to prevent a duplicate request.
+        if(round.targetID!=slot.target.persistentID && !Rules.Is(round,CatalogKeys.Round)){Release();return;}
         if((Rules.NevaRound(round) || Rules.Is(round,CatalogKeys.HawkRound)) && (!slot.dedicated || slot.dedicated.singleChannel!=slot || !Rules.LiveRadar(slot.dedicated.sensor) || !slot.dedicated.Tracks(slot.target))){Release();return;}
     }
     private bool ConfirmedMiss(){
@@ -152,7 +190,11 @@ public sealed class ShotLifetime:MonoBehaviour {
         if(round && round.IsServer)round.SetTarget(null);
         Release();
     }
-    private void OnDisable(){Release();hadLiveTrack=false;missSince=-1f;missingSince=-1f;nextCheck=0f;contactWithdrawn=false;pinned=false;targetAtLaunch=null;sourceAtLaunch=null;}
+    private void OnDisable(){
+        if(spawnSlot!=null && ReferenceEquals(spawnSlot.spawnedObject,round))spawnSlot.spawnedObject=null;
+        spawnSlot=null;
+        Release();hadLiveTrack=false;missSince=-1f;missingSince=-1f;nextCheck=0f;contactWithdrawn=false;pinned=false;targetAtLaunch=null;sourceAtLaunch=null;
+    }
     private void Release(){
         if(slot!=null && slot.dedicated)pinned=false;
         if(slot!=null && ReferenceEquals(slot.round,round))slot.Released();

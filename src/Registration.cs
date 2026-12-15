@@ -16,14 +16,18 @@ using Object=UnityEngine.Object;
 
 namespace S75Pack {
 [BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
+[BepInDependency(CnoBridge.Id,BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin:BaseUnityPlugin {
-    internal const string Release="1.1.1";
+    internal const string Release="1.1.25";
     internal static ManualLogSource Log;
-    private void OnDestroy(){Salvos.Clear();AdatsParty.Clear();}
+    private void OnDestroy(){CnoBridge.Reset();Salvos.Clear();AdatsParty.Clear();}
+    private void Start(){CnoBridge.Tick(Time.realtimeSinceStartup,true);}
+    private void Update(){CnoBridge.Tick(Time.realtimeSinceStartup);}
     private void Awake(){
         Log=Logger;
         new Harmony("no.ground.s75battery").PatchAll(typeof(Plugin).Assembly);
         Log.LogInfo("Cold War SAM Pack "+Release+" loaded.");
+        CnoBridge.Tick(Time.realtimeSinceStartup,true);
     }
 }
 
@@ -53,6 +57,7 @@ internal static partial class Registration {
     // Install before the game's own sort, mass cache, lookup and multiplayer index assignment.
     [HarmonyPrefix]
     private static void Before(Encyclopedia __instance){
+        CnoBridge.Tick(Time.realtimeSinceStartup,true);
         // A repeated catalogue load must start with the game's own comparison rules.
         Encyclopedia.Lookup=CatalogKeys.Unwrap(Encyclopedia.Lookup);
         if(__instance.vehicles.Any(d=>Ours(d)))return;
@@ -95,6 +100,7 @@ internal static partial class Registration {
             InstallStrela(__instance,vehicles,holder,taken);
             InstallTps77(__instance,vehicles,radar,holder,taken);
             InstallAdats(__instance,vehicles,launcher,radar,stockRound,holder,taken);
+            InstallShilka(__instance,vehicles,radar,holder,taken);
         }catch(Exception e){
             if(holder && holder!=vault)Object.Destroy(holder);
             foreach(var d in staged)if(d)Object.Destroy(d);
@@ -108,12 +114,12 @@ internal static partial class Registration {
     }
     private static void InstallGammon(Encyclopedia catalog,VehicleDefinition launcher,VehicleDefinition radar,
                                       MissileDefinition stockRound,GameObject holder,HashSet<int> taken){
-        var group=new GameObject("SA-5 templates");
+        var group=new GameObject("S-200 templates");
         group.transform.SetParent(holder.transform,false);
         var staged=new List<UnitDefinition>();
         try{
-            var round=Copy(stockRound,CatalogKeys.GammonRound,"SA-5 Missile",group,taken,staged);
-            var gammon=Copy(launcher,CatalogKeys.Gammon,"SA-5 Gammon",group,taken,staged);
+            var round=Copy(stockRound,CatalogKeys.GammonRound,"S-200 Missile",group,taken,staged);
+            var gammon=Copy(launcher,CatalogKeys.Gammon,"S-200",group,taken,staged);
             var square=Copy(radar,CatalogKeys.SquarePair,"5N62 Square Pair",group,taken,staged);
             var p35=Copy(radar,CatalogKeys.P35,"P-35",group,taken,staged);
             var prv=Copy(radar,CatalogKeys.PRV17,"PRV-17",group,taken,staged);
@@ -124,10 +130,10 @@ internal static partial class Registration {
             ConfigureRadar(prv,radar,Kind.PRV17);
             foreach(var d in new[]{gammon,square,p35,prv})BatteryWrecks.Configure(d,catalog,group.transform);
             catalog.missiles.Add(round);catalog.vehicles.AddRange(new[]{gammon,square,p35,prv});
-            Plugin.Log.LogInfo("Registered SA-5 Gammon, 5N62 Square Pair, P-35, PRV-17 and SA-5 Missile.");
+            Plugin.Log.LogInfo("Registered S-200, 5N62 Square Pair, P-35, PRV-17 and S-200 Missile.");
         }catch(Exception e){
             Object.Destroy(group);foreach(var d in staged)if(d)Object.Destroy(d);
-            Plugin.Log.LogError("SA-5 registration failed: "+e);
+            Plugin.Log.LogError("S-200 registration failed: "+e);
         }
     }
     private static bool IsStockRound(MissileLauncher w,UnitDefinition carrier){
@@ -176,8 +182,8 @@ internal static partial class Registration {
     }
     private static void ConfigureLauncher(VehicleDefinition d,MissileDefinition round,MissileDefinition stockRound,Kind kind=Kind.Launcher){
         bool neva=kind==Kind.Neva,gammon=kind==Kind.Gammon;
-        d.code=neva?"S-125":gammon?"SA-5":"S-75";
-        d.description=neva?"Four-rail game launcher. Requires a friendly SNR-125 within 300 m. Range 2.5–30 km.":gammon?"SA-5 game launcher. Requires a linked friendly 5N62 Square Pair.":"Single-rail launcher. Requires a linked friendly SNR-75 within 300 m. Rearms at friendly munitions sources within 500 m.";
+        d.code=neva?"S-125":gammon?"S-200":"S-75";
+        d.description=neva?"Four-rail game launcher. Requires a friendly SNR-125 within 1000 m. Range 2.5–30 km.":gammon?"S-200 game launcher. Requires a linked friendly 5N62 Square Pair.":"Single-rail launcher. Requires a linked friendly SNR-75 within 1000 m. Rearms at friendly munitions sources within 500 m.";
         var v=d.unitPrefab.GetComponent<GroundVehicle>();var t=v.transform;float floor=Ground(v);Stationary(v);HideOriginal(t);
         var turrets=v.GetComponentsInChildren<Turret>(true);
         var w=v.GetComponentsInChildren<MissileLauncher>(true).First(x=>x.missile==stockRound);
@@ -185,8 +191,8 @@ internal static partial class Registration {
         var station=Member.Get<WeaponStation[]>(turret,"weaponStations").First(st=>st.Weapons.Contains(w));
         var info=Object.Instantiate(w.info);info.name=Prefix+(neva?"NevaInfo":gammon?"GammonInfo":"WeaponInfo");info.shortName=d.code;info.weaponName=round.unitName;
         info.maxSpeed=neva?GameFlight.NevaSpeed(0):GameFlight.TopSpeed(0,gammon);
-        info.description=neva?"S-125 game missile. Maximum Mach 3.25.":gammon?"SA-5 game missile. Maximum Mach 5.":"S-75 game missile. Maximum Mach 5.1.";info.weaponPrefab=round.unitPrefab;
-        var req=info.targetRequirements; req.minRange=Rules.Minimum(kind);req.maxRange=neva?Rules.NevaRange:gammon?BatterySupport.FullRange:Rules.MaxRange;req.lineOfSight=false;req.minAltitude=Rules.MinAltitude;req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
+        info.description=neva?"S-125 game missile. Maximum Mach 3.25.":gammon?"S-200 game missile. Maximum Mach 5.":"S-75 game missile. Maximum Mach 5.1.";info.weaponPrefab=round.unitPrefab;
+        var req=info.targetRequirements; req.minRange=Rules.Minimum(kind);req.maxRange=neva?Rules.NevaRange:gammon?BatterySupport.FullRange:Rules.MaxRange;req.lineOfSight=false;req.minAltitude=Rules.MinimumTargetAltitude(kind);req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
         w.info=info;w.missile=round;w.ammo=neva?4:1;w.Rearmable=true;w.attachedUnit=v;Member.Set(w,"reloadTime",25f);Member.Set(w,"launchParticles",null);
         station.Weapons=new List<Weapon>{w};station.WeaponInfo=info;station.Ammo=station.FullAmmo=w.ammo;
         Member.Set(turret,"weaponStations",new[]{station});Member.Set(turret,"fireControl",null);
@@ -277,12 +283,13 @@ internal static partial class Registration {
         }else if(newRadar){
             S300RadarModel(s,t,ground,d.length);
             var settings=radar.RadarParameters;
-            settings.maxRange=kind==Kind.TinShield?BatterySupport.FullRange:kind==Kind.FlapLid?25000f:0f;
+            settings.maxRange=kind==Kind.TinShield?BatterySupport.FullRange:kind==Kind.FlapLid?25000f:70000f;
             radar.RadarParameters=settings;
+            if(kind==Kind.ClamShell)Member.Set(radar,"shared",true);
             Member.Set(radar,"radarCone",kind==Kind.FlapLid?BatteryUnit.FlapAngle:0f);Member.Set(radar,"visualRange",0f);
             Member.Set(radar,"checkInterval",.8f);Member.Set(radar,"alertCheckInterval",.6f);
             d.code=kind==Kind.FlapLid?"5N63S":kind==Kind.TinShield?"36D6":"76N6";
-            d.description=kind==Kind.FlapLid?"Required S-300P game station on an MSV.":kind==Kind.TinShield?"Search radar for the S-300P game battery.":"S-300P support mast. Mirrors an allied Flap Lid.";
+            d.description=kind==Kind.FlapLid?"Required S-300P game station on an MSV.":kind==Kind.TinShield?"Search radar for the S-300P game battery.":"S-300P search and support radar. Game range 70 km at 1 m² RCS. One scan per 3-second turn.";
         }else if(gammon){
             GammonArt.RadarModel(s,t,ground);
             var settings=radar.RadarParameters;settings.maxRange=BatterySupport.FullRange;radar.RadarParameters=settings;
@@ -290,12 +297,13 @@ internal static partial class Registration {
             Member.Set(radar,"checkInterval",.8f);Member.Set(radar,"alertCheckInterval",.6f);
             Member.Set(radar,"visualRange",0f);
             d.code=kind==Kind.P35?"P-35":kind==Kind.PRV17?"PRV-17":"5N62";
-            d.description=kind==Kind.P35?"Search radar for the SA-5 game battery.":kind==Kind.PRV17?"Support radar. Reduces the SA-5 acquisition delay.":"SA-5 fire control station.";
+            d.description=kind==Kind.P35?"Search radar for the S-200 game battery.":kind==Kind.PRV17?"Support radar. Reduces the S-200 acquisition delay.":"S-200 fire control station. Requires an allied search radar within 1 km.";
         }else if(station){
             var b=MeshLibrary.Place(t,"S_Base",Vector3.up*ground);
             s.yaw=MeshLibrary.Place(b,"S_Yaw",Vector3.up*1.22f);
-            s.pitch=MeshLibrary.Place(s.yaw,"S_Head",new Vector3(0,2.54f,0));
-            d.code="SNR-75";d.description="Stationary tracking radar. Requires another friendly active radar within 5 km.";
+            s.pitch=MeshLibrary.Node(s.yaw,"Scan elevation",new Vector3(0,2.54f,0));
+            s.artworkElevation=MeshLibrary.Place(s.yaw,"S_Head",new Vector3(0,3.37f,-.20f));
+            d.code="SNR-75";d.description="Stationary tracking radar. Requires another friendly active radar within 1 km.";
         }else{
             float dz=-Mathf.Clamp(d.length*.13f,.8f,1.5f);
             var deck=MeshLibrary.Place(t,kind==Kind.P12?"P12_Deck":"P15_Deck",new Vector3(0,ground+1.53f,dz));
@@ -303,17 +311,24 @@ internal static partial class Registration {
             else s.yaw=MeshLibrary.Place(deck,"P15_Array",Vector3.up*1.79f);
             d.code=kind==Kind.P12?"P-12":"P-15";d.description="MSV mobile search radar. Provides the local radar link for SNR-75.";
         }
+        string family=Rules.RadarFamily(kind);
+        if(family!=null){
+            string suffix=" ("+family+")";
+            d.code+=suffix;
+            d.unitName+=suffix;
+            v.unitName=d.bogeyName=d.unitName;
+        }
         float sweep=Rules.SweepSeconds(kind);
         if(sweep>0f){
             Member.Set(radar,"checkInterval",sweep);
             Member.Set(radar,"alertCheckInterval",sweep);
         }
-        if(kind==Kind.P35 || kind==Kind.P12 || kind==Kind.TinShield || kind==Kind.TPS77){
+        if(kind==Kind.P35 || kind==Kind.P12 || kind==Kind.TinShield || kind==Kind.TPS77 || kind==Kind.ClamShell){
             var settings=radar.RadarParameters;
-            settings.maxRange=kind==Kind.TPS77?Rules.Tps77Range:kind==Kind.TinShield?BatterySupport.FullRange:kind==Kind.P35?190000f:80000f;
+            settings.maxRange=kind==Kind.TPS77?Rules.Tps77Range:kind==Kind.TinShield?BatterySupport.FullRange:kind==Kind.P35?190000f:kind==Kind.ClamShell?70000f:80000f;
             // One unit of unattenuated stock signal is the reference contact at the displayed range.
             settings.minSignal=1f;
-            settings.maxSignal=Mathf.Max(settings.maxSignal,1f);
+            settings.maxSignal=Mathf.Max(settings.maxSignal,kind==Kind.ClamShell?2f:1f);
             radar.RadarParameters=settings;
         }
         d.vehicleType=VehicleType.RDR;d.typeIdentity=sensorSource.typeIdentity;d.roleIdentity=sensorSource.roleIdentity;
@@ -322,15 +337,15 @@ internal static partial class Registration {
         if(kind==Kind.TPS77)d.width=Mathf.Max(d.width,4.55f);
         else if(kind==Kind.MPQ53)d.height=6.9f;
         else if(IsHawkRadar(kind)){d.height=kind==Kind.PAR?6.0f:5.1f;if(kind==Kind.PAR)d.width=Mathf.Max(d.width,5f);}
-        else if(kind==Kind.ClamShell){d.length=16.05f;d.width=3.56f;d.height=39f;}
+        else if(kind==Kind.ClamShell){d.length=16.05f;d.width=13.36f;d.height=39f;}
         else if(kind==Kind.TinShield){d.length=7.6f;d.width=4.2f;d.height=7.4f;}
         else if(kind==Kind.FlapLid){d.height=6.3f;}
         else if(kind==Kind.SNR125){d.length=5.4f;d.width=4.31f;d.height=7.19f;}
-        else if(station){d.length=4.4f;d.width=6.15f;d.height=6.0f;}
+        else if(station){d.length=5.800780f;d.width=8.298363f;d.height=7.352465f;}
         else if(gammon){
-            d.length=kind==Kind.SquarePair?4.7f:5.2f;
-            d.width=kind==Kind.P35?9.6f:kind==Kind.PRV17?3.7f:7.7f;
-            d.height=kind==Kind.P35?5.3f:kind==Kind.PRV17?7.9f:6.7f;
+            d.length=kind==Kind.SquarePair?4.7f:kind==Kind.P35?10.293398f:5.2f;
+            d.width=kind==Kind.P35?10f:kind==Kind.PRV17?3.7f:7.7f;
+            d.height=kind==Kind.P35?11f:kind==Kind.PRV17?7.9f:6.7f;
         }else{d.height=kind==Kind.P12?6.5f:6.25f;}
         var scanParent=s.pitch?s.pitch:s.yaw;
         var scanOffset=kind==Kind.TPS77?Vector3.up*3.2f:kind==Kind.P35?Vector3.up*2.7f:kind==Kind.TinShield?Vector3.up*2.42f:Vector3.zero;

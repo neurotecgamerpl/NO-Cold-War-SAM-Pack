@@ -97,7 +97,7 @@ internal static partial class Registration {
         settings.maxRange=Rules.HawkShotRange;s.sensor.RadarParameters=settings;
         Member.Set(s.sensor,"radarCone",0f);Member.Set(s.sensor,"visualRange",0f);
         d.code=s.kind==Kind.HPIR?"MPQ-46":s.kind==Kind.PAR?"MPQ-50":"MPQ-62";
-        d.description=s.kind==Kind.HPIR?"Required game station. One airborne Hawk at a time.":
+        d.description=s.kind==Kind.HPIR?"Hawk game station. Requires an allied search radar within 1 km. One airborne Hawk at a time.":
                       s.kind==Kind.PAR?"Shares search contacts with friendly Hawk stations.":"Shortens the Hawk contact timer.";
     }
 
@@ -110,7 +110,7 @@ internal static partial class Registration {
                         .First(t=>Member.Get<WeaponStation[]>(t,"weaponStations").Any(ws=>ws.Weapons.Contains(original)));
         var info=Object.Instantiate(original.info);info.name=Prefix+"HawkInfo";info.shortName=info.weaponName="MIM-23 Hawk";
         info.description="Hawk game profile. Five seconds of boost followed by a twenty-second sustain phase.";info.weaponPrefab=round.unitPrefab;info.maxSpeed=GameFlight.HawkSpeed(0);
-        var req=info.targetRequirements;req.minRange=Rules.Minimum(Kind.Hawk);req.maxRange=Rules.HawkShotRange;req.lineOfSight=false;
+        var req=info.targetRequirements;req.minAltitude=Rules.MinimumTargetAltitude(Kind.Hawk);req.minRange=Rules.Minimum(Kind.Hawk);req.maxRange=Rules.HawkShotRange;req.lineOfSight=false;
         info.targetRequirements=req;
         var deck=PlaceHawkDeck(v,Ground(v),d.length);
         var b=v.gameObject.AddComponent<BatteryUnit>();b.kind=Kind.Hawk;b.unit=v;

@@ -12,7 +12,7 @@ internal static partial class Registration {
         group.transform.SetParent(holder.transform,false);
         var staged=new List<UnitDefinition>();
         try{
-            var round=Copy(stockRound,CatalogKeys.FiveV55K,"5V55K",group,taken,staged);
+            var round=Copy(stockRound,CatalogKeys.FiveV55R,"5V55R",group,taken,staged);
             var truck=Copy(chassis,CatalogKeys.S300P,"S-300P (MSV)",group,taken,staged);
             var flap=Copy(chassis,CatalogKeys.FlapLid,"5N63S Flap Lid (MSV)",group,taken,staged);
             var clam=Copy(radar,CatalogKeys.ClamShell,"76N6 Clam Shell",group,taken,staged);
@@ -25,7 +25,8 @@ internal static partial class Registration {
             var vehicles=new[]{truck,flap,clam,tin};
             foreach(var d in vehicles)BatteryWrecks.Configure(d,catalog,group.transform);
             catalog.missiles.Add(round);catalog.vehicles.AddRange(vehicles);
-            Plugin.Log.LogInfo("Registered S-300P, 5N63S Flap Lid, 76N6 Clam Shell, 36D6 Tin Shield and 5V55K.");
+            Plugin.Log.LogInfo("Registered S-300P, 5N63S Flap Lid, 76N6 Clam Shell, 36D6 Tin Shield and 5V55R.");
+            Plugin.Log.LogInfo("CWSP | S-300P | round=5V55R | arc=PAC-1");
         }catch(Exception e){
             Object.Destroy(group);foreach(var d in staged)if(d)Object.Destroy(d);
             Plugin.Log.LogError("S-300P registration failed: "+e);
@@ -107,8 +108,8 @@ internal static partial class Registration {
             s.pitch.localRotation=Quaternion.Euler(-18f,0,0);
         }else if(s.kind==Kind.ClamShell){
             var mast=MeshLibrary.Place(root,"CL_Base",Vector3.up*ground);
-            s.yaw=MeshLibrary.Place(mast,"CL_Hub",Vector3.up*36f);
-            s.pitch=MeshLibrary.Place(s.yaw,"CL_Array",new Vector3(0,.71f,1.67f));
+            s.yaw=MeshLibrary.Place(mast,"CL_Hub",Vector3.up*35.8f);
+            s.pitch=MeshLibrary.Place(s.yaw,"CL_Array",new Vector3(0,.5f,1.09f));
         }else{
             var trailer=MeshLibrary.Place(root,"TS_Base",Vector3.up*ground);
             s.yaw=MeshLibrary.Place(trailer,"TS_Array",new Vector3(0,2.4f,1f));
@@ -127,14 +128,14 @@ internal static partial class Registration {
         var originalTurret=donor.unitPrefab.GetComponentsInChildren<Turret>(true)
             .First(t=>Member.Get<WeaponStation[]>(t,"weaponStations").Any(slot=>slot.Weapons.Contains(original)));
         var info=Object.Instantiate(original.info);
-        info.name=Prefix+"FiveV55KInfo";info.shortName=info.weaponName="5V55K";
+        info.name=Prefix+"FiveV55RInfo";info.shortName=info.weaponName="5V55R";
         info.description="S-300P game missile";info.weaponPrefab=round.unitPrefab;info.maxSpeed=GameFlight.TopSpeed(0,false,true);
         var roles=info.effectiveness;
         roles.antiMissile=Mathf.Max(1f,roles.antiMissile);info.effectiveness=roles;
         var req=info.targetRequirements;
         req.minRange=Rules.MinRange;req.maxRange=Rules.S300ShotRange;req.lineOfSight=false;
         req.maxSpeed=float.MaxValue;req.minValue=0f;
-        req.minAltitude=Rules.MinAltitude;req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
+        req.minAltitude=Rules.MinimumTargetAltitude(Kind.S300P);req.maxAltitude=Rules.MaxAltitude;info.targetRequirements=req;
 
         // Leave the native MSV root, suspension, colliders and networking on their original objects.
         float ground=Ground(v);
@@ -146,7 +147,7 @@ internal static partial class Registration {
         b.yaw=MeshLibrary.Node(deck,"Canister rack",Vector3.zero);
         b.pitch=MeshLibrary.Node(b.yaw,"Frame hinge",new Vector3(0,.53f,-2.22f));
         var rack=MeshLibrary.Place(b.pitch,"PS_Tubes",new Vector3(0,.61f,-.12f));
-        b.pitch.localRotation=Quaternion.Euler(-90,0,0);
+        b.pitch.localRotation=Quaternion.Euler(-Rules.S300RackAngle,0,0);
         var cells=new List<Transform>();
         var lids=new List<Transform>();
         foreach(float height in new[]{.16f,1.26f})foreach(float x in new[]{-.55f,.55f}){
@@ -163,15 +164,15 @@ internal static partial class Registration {
         d.height=7.1f;d.description="Four-cell MSV launcher. Requires a nearby friendly 5N63S Flap Lid.";
         HideOriginal(round.unitPrefab.transform);
         MeshLibrary.Place(FlightSmoke.Artwork(round.unitPrefab.transform),"PS_Round",Vector3.zero);
-        round.code="5V55K";round.description=info.description;
+        round.code="5V55R";round.description=info.description;
         Member.Set(round.unitPrefab.GetComponent<Missile>(),"info",info);
         var seeker=round.unitPrefab.GetComponentInChildren<SARHSeeker>(true);
-        if(seeker){
-            Member.Set(seeker,"triggerMissileWarning",true);
-            Member.Set(seeker,"guidanceDelay",Mathf.Max(Member.Get<float>(seeker,"guidanceDelay"),RoundSetup.TubePopSeconds));
-        }
-        round.unitPrefab.AddComponent<FlightSmoke>().singleStage=true;
-        round.unitPrefab.AddComponent<GameFlight>();round.unitPrefab.AddComponent<ShotLifetime>();
+        if(seeker)Member.Set(seeker,"triggerMissileWarning",true);
+        var smoke=round.unitPrefab.AddComponent<FlightSmoke>();
+        smoke.singleStage=true;
+        smoke.inheritUnitRotation=true;
+        round.unitPrefab.AddComponent<GameFlight>();
+        round.unitPrefab.AddComponent<MapArc>();
         round.unitPrefab.AddComponent<PilotWarningDelivery>();
     }
     private static void FitMobileStation(BatteryUnit b,MissileLauncher original,Turret originalTurret,WeaponInfo info,
@@ -206,7 +207,9 @@ internal static partial class Registration {
         var cones=Member.Field(turret,"firingCones");cones.SetValue(turret,Array.CreateInstance(cones.FieldType.GetElementType(),0));
         var mode=Member.Field(turret,"targetAcquisitionMode");mode.SetValue(turret,Enum.Parse(mode.FieldType,"assignedTargetDetectors"));
         Member.Set(turret,"targetDetectors",new List<TargetDetector>());Member.Set(turret,"firesWithoutAiming",true);
-        Member.Set(turret,"newTargetSearchAfterFire",true);
+        // FixedUpdate can request a refresh even when the station call returns without spawning an object.
+        // S-300P already receives selection updates from its registered detector.
+        Member.Set(turret,"newTargetSearchAfterFire",b.kind!=Kind.S300P);
     }
 
 }

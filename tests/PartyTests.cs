@@ -40,6 +40,7 @@ static class Rules {
     internal static bool LiveRadar(Radar r){return r!=null;}
     internal static bool Is(Unit u,string k){return u && u.key==k;}
     internal static bool AdatsRound(Missile m){return Is(m,"cwsp_AdatsRound");}
+    internal static bool StrelaRound(Missile m){return Is(m,CatalogKeys.StrelaRound);}
     internal static bool Allied(Unit a,Unit b,float radius){return a!=b && a.NetworkHQ==b.NetworkHQ && Math.Abs(a.x-b.x)<=radius;}
 }
 class Test {
@@ -94,6 +95,11 @@ class Test {
         for(int i=0;i<11;i++)Check(Shared(all[i]).Count==(i<10?4:0),"maximum five");
         Check(!Shared(all[0]).Contains(all[5].art.sensor.detectedTargets[0]),"no overlap");
         AdatsParty.Clear();Check(Shared(all[0]).Count==0,"unload");
+        var strela=Create();
+        strela.art.unit.key=CatalogKeys.Strela10;
+        var infrared=new Missile{key=CatalogKeys.StrelaRound,owner=strela.art.unit};
+        AdatsParty.Spawned(infrared,z,strela.art.unit);
+        Check(strela.InProgress(z),"Strela spawn records the original object");
         Console.WriteLine("Passed "+checks+" party checks using game doubles.");
     }
 }

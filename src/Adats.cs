@@ -26,6 +26,10 @@ internal static partial class Registration {
             info.weaponPrefab=round.unitPrefab;info.description="MIM-146 for ADATS. SARH warning. Uses the original vehicle's game contacts.";
             info.maxSpeed=GameFlight.AdatsSpeed(0);
             var req=w.info.targetRequirements;
+            // Keep the mobile station envelope and the radar donor's native contact requirements.
+            req.minIR=template.info.targetRequirements.minIR;
+            req.maxSpeed=Mathf.Max(req.maxSpeed,template.info.targetRequirements.maxSpeed);
+            req.minAltitude=Rules.MinimumTargetAltitude(Kind.Adats);
             req.maxRange=AdatsStats.Range;req.lineOfSight=true;info.targetRequirements=req;
             w.info=info;w.missile=round;w.ammo=AdatsStats.Capacity;w.attachedUnit=v;w.Rearmable=true;
             Member.Set(w,"weaponStation",station);Member.Set(w,"maxAmmo",AdatsStats.Capacity);
@@ -60,7 +64,7 @@ internal static partial class Registration {
             var sensor=EnsureRadar(v,v.GetComponentInChildren<Radar>(true),donorRadar);
             art.sensor=sensor;v.radar=sensor;sensor.enabled=true;
             var settings=donorRadar.RadarParameters;
-            settings.maxRange=AdatsStats.Range;settings.minSignal=1f;settings.maxSignal=Mathf.Max(settings.maxSignal,1f);
+            settings.maxRange=AdatsStats.RadarRange;settings.minSignal=1f;settings.maxSignal=Mathf.Max(settings.maxSignal,2f);
             sensor.RadarParameters=settings;
             Member.Set(sensor,"scanner",MeshLibrary.Node(view.dish,"Scan origin",Vector3.up*.55f));
             Member.Set(sensor,"radarCone",0f);Member.Set(sensor,"visualRange",0f);
@@ -71,8 +75,9 @@ internal static partial class Registration {
             Member.Set(turret,"targetDetectors",new List<TargetDetector>{sensor});
             Member.Set(turret,"fireControl",null);
             carrier.vehicleType=launcher.vehicleType;carrier.typeIdentity=launcher.typeIdentity;carrier.roleIdentity=launcher.roleIdentity;
+            GameTargets.EnableMissiles(carrier,info);
             carrier.code="ADATS";carrier.length=4.9f;carrier.width=2.7f;carrier.height=3.8f;
-            carrier.description="ADATS • mobile game unit with onboard radar. 10 km at 1 m² RCS. Eight ready and eight in reserve.";
+            carrier.description="ADATS • mobile game unit with onboard radar. Radar range 20 km at 1 m² RCS. Missile range 10 km. Eight ready and eight in reserve.";
             HideOriginal(round.unitPrefab.transform);
             MeshLibrary.Place(FlightSmoke.Artwork(round.unitPrefab.transform),"AD_Round",Vector3.zero);
             round.code="MIM-146";round.description=info.description;

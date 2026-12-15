@@ -25,6 +25,61 @@ def sections(path):
 
 
 class ArtworkTests(unittest.TestCase):
+    def test_5v55r_nose_points_along_unit_forward(self):
+        levels = sorted(ASSETS.glob('shapes*.bin.gz'))
+        self.assertEqual(len(levels), 3)
+        for path in levels:
+            with self.subTest(asset=path.name):
+                hull = np.concatenate([v for key, mat, v in sections(path)
+                                       if key == 'PS_Round' and mat == 12])
+                z = hull[:, 2]
+                radius = np.hypot(hull[:, 0], hull[:, 1])
+                self.assertGreater(z.max(), 0)
+                self.assertLess(z.min(), 0)
+                self.assertLess(radius[z == z.max()].max(), .02)
+                self.assertGreater(radius[z == z.min()].max(), .15)
+
+    def test_p35_deployed_bounds(self):
+        for path in sorted(ASSETS.glob('shapes*.bin.gz')):
+            with self.subTest(level=path.name):
+                parts = {'P35_Base': [], 'P35_Yaw': []}
+                for key, material, vertices in sections(path):
+                    if key in parts:
+                        parts[key].append(vertices[:, :3])
+                chassis = np.concatenate(parts['P35_Base'])
+                cabin = np.concatenate(parts['P35_Yaw']) + [0, 1.26, 0]
+                bounds = np.concatenate([chassis, cabin])
+                np.testing.assert_allclose(np.ptp(bounds, axis=0), [10, 11, 10.293398], atol=.0001)
+                self.assertAlmostEqual(float(bounds[:, 1].min()), 0., places=4)
+
+    def test_snr75_deployed_dimensions_and_three_screens(self):
+        for path in sorted(ASSETS.glob('shapes*.bin.gz')):
+            with self.subTest(level=path.name):
+                offsets = {'S_Base': [0, 0, 0], 'S_Yaw': [0, 1.22, 0],
+                           'S_Head': [0, 4.59, -.20]}
+                geometry = []
+                for key, material, vertices in sections(path):
+                    if key not in offsets:
+                        continue
+                    points = vertices[:, :3] + offsets[key]
+                    geometry.append(points)
+                    if key == 'S_Head' and material == 8:
+                        screens = points
+                whole = np.concatenate(geometry)
+                np.testing.assert_allclose(np.ptp(whole, axis=0),
+                                           [8.298363, 7.352465, 5.800780], atol=.00001)
+                self.assertAlmostEqual(whole[:, 1].min(), 0, places=5)
+                for xmin, xmax, ymin, ymax, diameter in (
+                    (-1.20, 1.07, 5.2, 7.3, 1.986),
+                    (1.07, 3.4, 5.2, 7.3, 1.986),
+                    (3.4, 5.7, 2.8, 4.9, 1.788),
+                ):
+                    in_dish = ((screens[:, 0] > xmin) & (screens[:, 0] < xmax)
+                               & (screens[:, 1] > ymin) & (screens[:, 1] < ymax))
+                    xy = screens[in_dish, :2]
+                    self.assertGreater(len(xy), 30)
+                    np.testing.assert_allclose(np.ptp(xy, axis=0), diameter, atol=.045)
+
     def test_artwork_slots(self):
         with Image.open(ASSETS/'rounds.png') as im:
             self.assertEqual(im.size, (2048, 4096))

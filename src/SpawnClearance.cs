@@ -31,7 +31,22 @@ internal static class SpawnClearance {
 [HarmonyPatch(typeof(Missile),"Detonate")]
 internal static class EarlyFlightReport {
     static void Prefix(Missile __instance){
-        if(!__instance.IsServer || __instance.disabled || __instance.timeSinceSpawn>=3f || !SpawnOrientation.IsPackRound(__instance))return;
+        if(!__instance.IsServer || __instance.disabled || !SpawnOrientation.IsPackRound(__instance))return;
+        if(Rules.Is(__instance,CatalogKeys.FiveV55R)){
+            var trace=new StackTrace(1,false);
+            string source="unknown";
+            for(int i=0;i<trace.FrameCount;i++){
+                var method=trace.GetFrame(i).GetMethod();
+                if(method==null || method.DeclaringType==null || method.Name.Contains("Detonate"))continue;
+                source=method.DeclaringType.Name+"."+method.Name;break;
+            }
+            var flight=__instance.GetComponent<GameFlight>();
+            Plugin.Log.LogInfo("CWSP | 5V55R | end="+__instance.persistentID+" caller="+source+
+                " age="+__instance.timeSinceSpawn.ToString("F2")+" target="+__instance.targetID+
+                (flight?" peakMach="+flight.PeakMach.ToString("F2",System.Globalization.CultureInfo.InvariantCulture):""));
+            return;
+        }
+        if(__instance.timeSinceSpawn>=3f)return;
         var caller=new StackTrace(1,false);
         Plugin.Log.LogInfo("Early detonation: "+__instance.definition.jsonKey+" at "+__instance.timeSinceSpawn.ToString("F2")+
             " s, speed "+__instance.speed.ToString("F1")+" m/s, target "+__instance.targetID+", engine "+__instance.EngineOn()+". "+caller);

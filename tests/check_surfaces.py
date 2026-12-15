@@ -57,6 +57,7 @@ def scan(path):
     test('AD_Hull',('AD_Turret',0,1.82,-.08),('AD_Whips',0,1.82,-.08),
          ('AD_Optics',0,2.44,.24),('AD_Cradle',0,2.02,.24),('AD_Rack',0,2.44,.24),('AD_Array',0,2.94,-1.07),
          *[('AD_Lid',x,2.44+h,1.411) for x in (-1.07,-.75,.75,1.07) for h in (-.17,.17)])
+    test('CL_Base',('CL_Hub',0,35.8,0),('CL_Array',0,36.3,1.09))
     test('TPS_Deck',('TPS_Array',0,.916,0))
     test('ST_Hull',('ST_Cabin',0,1.952,-1.338),('ST_Rack',0,3.369,-1.338),*[('ST_Lid',x,3.369,-.078) for x in (-1.059,-.617,.617,1.059)])
     test('Neva_Trailer',('Neva_Platform',0,2.61,0),('Neva_Antenna',0,4.67,0))
@@ -69,7 +70,7 @@ def scan(path):
 
     if failures:
         raise AssertionError((path.name,failures))
-    print(path.name,len(d),"meshes and 10 assembled poses passed")
+    print(path.name,len(d),"meshes and 11 assembled poses passed")
 
 
 if __name__=="__main__":

@@ -14,7 +14,7 @@ static class CatalogKeysTests {
         // Freeze the actual spellings in old mission files, independently of the current code.
         var suffixes=("Launcher Director P12 P15 Gammon SquarePair P35 PRV17 S300P FlapLid ClamShell "+
             "TinShield Hawk HPIR PAR CWAR PAC1 PAC2 MPQ53 Neva SNR125 Strela10 TPS77 Adats "+
-            "Round GammonRound FiveV55K HawkRound PAC1Round PAC2Round NevaRound StrelaRound AdatsRound").Split(' ');
+            "Round GammonRound FiveV55R HawkRound PAC1Round PAC2Round NevaRound StrelaRound AdatsRound Shilka").Split(' ');
         Check(CatalogKeys.WithLegacyNames<object>(null)==null,"before game initialization");
         var stock=new Dictionary<string,object>{{"base",new object()},{"Base",new object()}};
         Check(CatalogKeys.WithLegacyNames(stock)==stock,"no pack installed");
@@ -32,8 +32,9 @@ static class CatalogKeysTests {
                 Check(lookup[old]==table[id] && lookup[id]==table[id],"direct lookup "+suffix);
                 Check(lookup.TryGetValue("s75pack_"+suffix,out item) && item==table[id],"mission load "+suffix);
                 Check(lookup[old.ToLowerInvariant()]==table[id],"lowercase import "+suffix);
-                Check(CatalogKeys.LegacySeed(id)==old,"network identity "+suffix);
+                Check(CatalogKeys.LegacySeed(id)==(suffix=="FiveV55R"?"S75Pack_FiveV55K":old),"network identity "+suffix);
             }
+            Check(lookup["cwsp_FiveV55K"]==table[CatalogKeys.FiveV55R] && lookup["S75Pack_FiveV55K"]==table[CatalogKeys.FiveV55R],"legacy missile save migration");
             Check(CatalogKeys.WithLegacyNames(lookup)==lookup,"no nested comparers");
             var plain=CatalogKeys.Unwrap(lookup);
             Check(plain.Comparer==table.Comparer && !plain.ContainsKey("S75Pack_Adats"),"clean reload");
@@ -48,6 +49,6 @@ static class CatalogKeysTests {
         Check(both["s75pack_tps77"]==reserved["cwsp_tps77"],"remaining alias enabled");
         Check(both["Base"]==both["BASE"] && !both.ContainsKey("s75pack_External"),"other mods unchanged");
         Check(!both.ContainsKey("S75Pack_Hawk"),"partial registration");
-        Console.WriteLine("Passed "+runs+" catalogue checks across 33 identifiers and three loading cycles.");
+        Console.WriteLine("Passed "+runs+" catalogue checks across 34 identifiers and three loading cycles.");
     }
 }

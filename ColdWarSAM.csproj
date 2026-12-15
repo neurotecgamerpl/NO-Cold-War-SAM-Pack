@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>1.1.1</Version>
+    <Version>1.1.25</Version>
     <AssemblyName>S75GroundBattery</AssemblyName>
     <RootNamespace>S75Pack</RootNamespace>
     <LangVersion>7.2</LangVersion>
@@ -47,6 +47,7 @@
     <EmbeddedResource Include="assets/Strela_Gyro.wav" LogicalName="S75.StrelaGyro" />
     <EmbeddedResource Include="assets/rounds.png" LogicalName="S75.RoundPaint" />
     <EmbeddedResource Include="assets/neva.png" LogicalName="S75.NevaPaint" />
+    <EmbeddedResource Include="assets/shilka.png" LogicalName="S75.ShilkaPaint" />
     <EmbeddedResource Include="assets/paint.png" LogicalName="S75.Paint" />
     <EmbeddedResource Include="assets/shapes.bin.gz" LogicalName="S75.Shapes" />
     <EmbeddedResource Include="assets/shapes.lod1.bin.gz" LogicalName="S75.Shapes1" />

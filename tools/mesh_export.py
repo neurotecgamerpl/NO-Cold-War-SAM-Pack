@@ -3,7 +3,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-def smooth_sections(sections):
+def smooth_sections(sections, flat_triangles=()):
     """Join corners across paired edges only. UV seams stay split in the vertex buffer."""
     raw=[(material,tri) for material,tris in sections.items() for tri in tris]
     positions=np.array([[c[0] for c in tri] for _,tri in raw]).round(6)
@@ -32,7 +32,11 @@ def smooth_sections(sections):
     weights=np.arctan2(np.linalg.norm(np.cross(first,second),axis=2),np.sum(first*second,axis=2)).ravel()
     accum=np.zeros((count,3));np.add.at(accum,labels,base*weights[:,None])
     result=accum[labels];result/=np.maximum(np.linalg.norm(result,axis=1,keepdims=True),1.e-12)
-    full=np.concatenate((positions,result.reshape(-1,3,3),uv),axis=2).round(6)
+    corner_normals=result.reshape(-1,3,3)
+    if flat_triangles:
+        flat=np.array([id(tri) in flat_triangles for _,tri in raw])
+        corner_normals[flat]=normals[flat]
+    full=np.concatenate((positions,corner_normals,uv),axis=2).round(6)
     for mat in sorted(set(materials)):
         corners=full[materials==mat].reshape(-1,8)
         vertices,indices=np.unique(corners,axis=0,return_inverse=True)

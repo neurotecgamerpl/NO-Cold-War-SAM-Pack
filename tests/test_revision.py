@@ -43,6 +43,22 @@ def blocks(triangles, x, y):
     return np.any(inside & (abs(cross.sum(axis=1)) > 1e-9))
 
 
+class ClamShellMesh(unittest.TestCase):
+    def test_deployed_height_across_lods(self):
+        for path in sorted(ASSETS.glob("shapes*.bin.gz")):
+            groups = load(path)
+            pieces = [np.vstack([tri for _,tri in groups[key]]) + offset
+                      for key,offset in (("CL_Base",(0,0,0)),("CL_Hub",(0,35.8,0)),("CL_Array",(0,36.3,1.09)))]
+            fixed = pieces[0].reshape(-1,3)
+            reflector_bottom = pieces[2][:,:,1].min()
+            # The mast stays in place. Its outboard handrails must clear the turning head at any azimuth.
+            wide = np.hypot(fixed[:,0],fixed[:,2]) > 1.5
+            self.assertLess(fixed[wide,1].max(), reflector_bottom - .15)
+            geometry = np.vstack(pieces)
+            self.assertAlmostEqual(geometry[:,:,1].min(), 0, places=4)
+            self.assertAlmostEqual(geometry[:,:,1].max(), 39, places=4)
+
+
 class RevisionTest(unittest.TestCase):
     def test_adats(self):
         for path in sorted(ASSETS.glob("shapes*.bin.gz")):
@@ -89,7 +105,7 @@ class RevisionTest(unittest.TestCase):
         for path in sorted(ASSETS.glob("shapes*.bin.gz")):
             with self.subTest(path=path):
                 data = load(path)
-                self.assertEqual(len(data), 79)
+                self.assertEqual(len(data), 86)
                 if names is None:
                     names = set(data)
                 self.assertEqual(names, set(data))
@@ -108,7 +124,7 @@ class RevisionTest(unittest.TestCase):
 
     def test_clip(self):
         resources = ET.parse(ROOT / "ColdWarSAM.csproj").findall('./ItemGroup/EmbeddedResource')
-        self.assertEqual(len(resources), 7)
+        self.assertEqual(len(resources), 8)
         files = {r.attrib['LogicalName']: ROOT / r.attrib['Include'] for r in resources}
         self.assertTrue(all(p.is_file() for p in files.values()))
         with wave.open(str(files['S75.StrelaGyro']), 'rb') as f:

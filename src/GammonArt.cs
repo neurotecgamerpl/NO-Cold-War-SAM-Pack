@@ -13,7 +13,7 @@ internal static class GammonArt {
     }
     internal static void RadarModel(BatteryUnit b,Transform t,float ground){
         bool square=b.kind==Kind.SquarePair,search=b.kind==Kind.P35;
-        var baseModel=MeshLibrary.Place(t,square?"SQ_Base":"G_Trailer",Vector3.up*ground);
+        var baseModel=MeshLibrary.Place(t,square?"SQ_Base":search?"P35_Base":"G_Trailer",Vector3.up*ground);
         string body=square?"SQ_Yaw":search?"P35_Yaw":"PRV_Yaw";
         b.yaw=MeshLibrary.Place(baseModel,body,Vector3.up*(square?.79f:1.26f));
         if(square){

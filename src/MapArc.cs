@@ -2,7 +2,7 @@ using HarmonyLib;
 using UnityEngine;
 
 namespace S75Pack {
-// Optional per-prefab animation. Both Patriot clones share one animation curve.
+// Optional per-prefab animation. Selected prefabs share the same animation curve.
 // Use the game's global coordinates so terrain origin changes don't restart it.
 public sealed class MapArc:MonoBehaviour {
     private readonly ArcTrack track=new ArcTrack();
@@ -36,7 +36,7 @@ internal static class GameArcPose {
     }
     static void Prefix(Missile __instance,Unit ___target,ref GlobalPosition ___aimPoint,out SavedPoint __state){
         __state=default(SavedPoint);
-        if(!Rules.PatriotRound(__instance) || !__instance.LocalSim || __instance.disabled ||
+        if(!Rules.HasMapArc(__instance) || !__instance.LocalSim || __instance.disabled ||
            !___target || ___target.disabled || __instance.seekerMode==Missile.SeekerMode.activeSearch)return;
         var animation=__instance.GetComponent<MapArc>();
         if(!animation)return;

@@ -107,8 +107,10 @@ internal static partial class Registration {
             s.pitch=MeshLibrary.Place(s.yaw,"FL_Face",new Vector3(0,1.53f,-.02f));
             s.pitch.localRotation=Quaternion.Euler(-18f,0,0);
         }else if(s.kind==Kind.ClamShell){
-            var mast=MeshLibrary.Place(root,"CL_Base",Vector3.up*ground);
-            s.yaw=MeshLibrary.Place(mast,"CL_Hub",Vector3.up*35.8f);
+            var trailer=MeshLibrary.Place(root,"CL_Base",Vector3.up*ground);
+            MeshLibrary.Place(trailer,"CL_Braces",new Vector3(0,1.47f,8.9f));
+            var mast=MeshLibrary.Place(trailer,"CL_Mast",Vector3.up*1.82f);
+            s.yaw=MeshLibrary.Place(mast,"CL_Hub",Vector3.up*33.98f);
             s.pitch=MeshLibrary.Place(s.yaw,"CL_Array",new Vector3(0,.5f,1.09f));
         }else{
             var trailer=MeshLibrary.Place(root,"TS_Base",Vector3.up*ground);

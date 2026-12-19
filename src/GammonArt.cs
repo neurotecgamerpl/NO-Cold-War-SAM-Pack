@@ -18,8 +18,11 @@ internal static class GammonArt {
         b.yaw=MeshLibrary.Place(baseModel,body,Vector3.up*(square?.79f:1.26f));
         if(square){
             b.pitch=MeshLibrary.Node(b.yaw,"Scan elevation",Vector3.up*3.04f);
-            b.artworkElevation=MeshLibrary.Place(b.yaw,"SQ_Head",new Vector3(0,3.98f,-.40f));
-        }else if(!search)b.pitch=MeshLibrary.Place(b.yaw,"PRV_Head",new Vector3(0,3.55f,1.68f));
+            b.artworkElevation=MeshLibrary.Place(b.yaw,"SQ_Head",new Vector3(0,5.49f,-.35f));
+        }else if(!search){
+            b.pitch=MeshLibrary.Node(b.yaw,"Scan elevation",new Vector3(0,3.55f,1.68f));
+            b.artworkElevation=MeshLibrary.Place(b.yaw,"PRV_Head",new Vector3(0,5.24f,1.24f));
+        }
     }
 }
 }

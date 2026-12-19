@@ -93,6 +93,7 @@ internal static partial class Registration {
             Member.Set(turret,"targetDetectors",new List<TargetDetector>{radar});
             var view=vehicle.gameObject.AddComponent<ShilkaDish>();view.dish=dish;view.mount=dishBase;view.turret=turret;view.vehicle=vehicle;view.sensor=radar;
             var link=vehicle.gameObject.AddComponent<ShilkaStationLink>();link.vehicle=vehicle;link.turret=turret;
+            var look=vehicle.gameObject.AddComponent<ShilkaLook>();look.vehicle=vehicle;look.turret=turret;
             shilka.code="ZSU-23-4";
             shilka.length=6.3f;shilka.width=3.2f;shilka.height=3.7f;
             shilka.description="Tracked gun vehicle. Four guns from the 23mm Emplacement carry 500 rounds each and fire at 850 rpm per gun (3,400 rpm combined). Gun range 2.5 km. Radar range 12 km at 1 m² RCS. Can track incoming missiles.";

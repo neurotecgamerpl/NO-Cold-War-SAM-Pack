@@ -29,6 +29,7 @@ internal static class MotorFlame {
         var anchor=MeshLibrary.Node(round,"Exhaust socket "+phase,position);
         anchor.localRotation=Quaternion.Euler(0,180,0);
         var jet=MeshLibrary.Node(anchor,"Motor flame",Vector3.zero).gameObject.AddComponent<ParticleSystem>();
+        jet.gameObject.layer=PhysicsLayers.PreCloud;
         jet.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         var main=jet.main;main.playOnAwake=false;main.loop=true;main.simulationSpace=ParticleSystemSimulationSpace.Local;
         main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;main.maxParticles=110;
@@ -44,6 +45,7 @@ internal static class MotorFlame {
         var sizeOver=jet.sizeOverLifetime;sizeOver.enabled=true;
         sizeOver.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.EaseInOut(0,1,1,.20f));
         var rr=jet.GetComponent<ParticleSystemRenderer>();rr.sharedMaterial=glow;rr.maxParticleSize=1;rr.shadowCastingMode=ShadowCastingMode.Off;rr.receiveShadows=false;
+        jet.gameObject.AddComponent<SmokeDepthShape>();
         return jet;
     }
 }

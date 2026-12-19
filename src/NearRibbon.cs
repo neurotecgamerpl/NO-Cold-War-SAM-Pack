@@ -33,6 +33,8 @@ internal sealed class NearRibbon {
             if(vapor.HasProperty("_BaseMap"))vapor.SetTexture("_BaseMap",tex);
         }
         line=MeshLibrary.Node(parent,"Fine trail",Vector3.zero).gameObject.AddComponent<LineRenderer>();
+        line.gameObject.layer=PhysicsLayers.PreCloud;
+        line.gameObject.AddComponent<SmokeDepthShape>();
         line.sharedMaterial=vapor;line.useWorldSpace=false;line.textureMode=LineTextureMode.Stretch;line.alignment=LineAlignment.View;
         line.positionCount=0;line.numCornerVertices=2;line.shadowCastingMode=ShadowCastingMode.Off;line.receiveShadows=false;
         line.widthCurve=new AnimationCurve(new Keyframe(0,1.25f),new Keyframe(.22f,2.7f),new Keyframe(.6f,4.25f),new Keyframe(1,5.25f));

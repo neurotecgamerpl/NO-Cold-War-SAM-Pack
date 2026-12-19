@@ -7,7 +7,7 @@ namespace S75Pack {
 internal sealed class ShotSlot {
     internal Unit target;
     internal FactionHQ side;
-    internal BatteryUnit shooter,dedicated,patriotStation;
+    internal BatteryUnit shooter,pendingShooter,dedicated,patriotStation;
     internal void FreeChannel(){
         if(dedicated && ReferenceEquals(dedicated.singleChannel,this))dedicated.singleChannel=null;
         dedicated=null;patriotStation=null;
@@ -46,8 +46,19 @@ internal static class Salvos {
         var slot=Lookup(owner.NetworkHQ,target);
         return slot!=null && (slot.pending || slot.Occupied);
     }
+    private static bool BukBusy(BatteryUnit launcher){
+        if(!Rules.Is(launcher.unit,CatalogKeys.Buk))return false;
+        foreach(var shot in slots){
+            // A handoff keeps the previous shooter until the new shot actually spawns.
+            var owner=shot.pending ? shot.pendingShooter : shot.shooter;
+            if(owner!=launcher || (!shot.pending && !shot.Occupied))continue;
+            if(shot.target && !shot.target.disabled && shot.target.gameObject.activeInHierarchy)return true;
+        }
+        return false;
+    }
     internal static bool Available(BatteryUnit b,Unit target){
         if(Rules.Is(b.unit,CatalogKeys.S300P))return true;
+        if(BukBusy(b))return false;
         if(Rules.PatriotLauncher(b.kind)){
             if(!b.Controller)return false;
             int active=0;
@@ -67,7 +78,7 @@ internal static class Salvos {
             if(!other || other==b || !other.unit || other.unit.disabled || other.unit.NetworkHQ!=b.unit.NetworkHQ ||
                !other.launcher || other.launcher.GetAmmoLoaded()<=0 || !other.turret)continue;
             var assigned=other.turret.GetTarget();
-            if((!assigned || assigned==target) && other.Permits(target))return false;
+            if((!assigned || assigned==target) && other.Permits(target) && !BukBusy(other))return false;
         }
         return true;
     }
@@ -82,12 +93,12 @@ internal static class Salvos {
         if(slot==null){slot=new ShotSlot{side=b.unit.NetworkHQ,target=target};slots.Add(slot);}
         if(Rules.Dedicated(b.kind)){slot.dedicated=b.Controller;b.Controller.singleChannel=slot;}
         if(Rules.PatriotLauncher(b.kind))slot.patriotStation=b.Controller;
-        slot.pending=true;return slot;
+        slot.pendingShooter=b;slot.pending=true;return slot;
     }
     internal static void Rollback(ShotSlot slot){
         if(slot==null || !slot.pending)return;
         if(slot.localEvent){slot.pending=false;return;}
-        slot.FreeChannel();slot.pending=false;
+        slot.FreeChannel();slot.pending=false;slot.pendingShooter=null;
         if(!slot.shooter || Time.time>=slot.handoffUntil)slots.Remove(slot);
     }
     internal static void Spawned(Missile round,Unit target,Unit owner){
@@ -98,7 +109,7 @@ internal static class Salvos {
         var slot=Lookup(owner.NetworkHQ,target);
         if(slot==null){slot=new ShotSlot{side=owner.NetworkHQ,target=target};slots.Add(slot);}
         if(slot.round && slot.round!=round)return;
-        slot.shooter=owner.GetComponent<BatteryUnit>();slot.round=round;slot.pending=false;track.Bind(slot,round);
+        slot.shooter=owner.GetComponent<BatteryUnit>();slot.round=round;slot.pending=false;slot.pendingShooter=null;track.Bind(slot,round);
     }
     internal static void Clear(){foreach(var slot in slots)slot.FreeChannel();slots.Clear();}
 }
@@ -148,7 +159,7 @@ public sealed class ShotLifetime:MonoBehaviour {
             hadLiveTrack=false;missSince=-1f;
         }else if(!round.disabled && ConfirmedMiss()){
             Release();
-            round.Detonate(round.rb.velocity,false,false);
+            round.Detonate(round.rb.linearVelocity,false,false);
             return;
         }
         if(slot==null)return;

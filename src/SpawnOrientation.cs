@@ -7,7 +7,7 @@ namespace S75Pack {
 [HarmonyPatch(typeof(Missile),"LocalStart")]
 internal static class SpawnSelection {
     internal static bool UsesAssignedObject(Missile round){
-        return Rules.Is(round,CatalogKeys.Round) || Rules.Is(round,CatalogKeys.FiveV55R);
+        return Rules.BukRound(round) || Rules.Is(round,CatalogKeys.Round) || Rules.Is(round,CatalogKeys.FiveV55R);
     }
     static void Prefix(Missile __instance,ref Unit ___target){
         if(!UsesAssignedObject(__instance) || CnoBridge.ControlsTracking)return;
@@ -27,7 +27,7 @@ internal static class SpawnOrientation {
     // LocalStart takes its placeholder from the donor's chassis. Our art and spawn point rotate separately.
     static bool Prefix(Missile ___missile,Unit __0,ref GlobalPosition __1,ref GlobalPosition ___knownPos){
         if(!IsPackRound(___missile))return true;
-        bool readyContact=(Rules.Is(___missile,CatalogKeys.Round) || Rules.AdatsRound(___missile) || Rules.NevaRound(___missile) || Rules.HasMapArc(___missile) || Rules.Is(___missile,CatalogKeys.HawkRound)) && __0 && !__0.disabled;
+        bool readyContact=(Rules.BukRound(___missile) || Rules.Is(___missile,CatalogKeys.Round) || Rules.AdatsRound(___missile) || Rules.NevaRound(___missile) || Rules.HasMapArc(___missile) || Rules.Is(___missile,CatalogKeys.HawkRound)) && __0 && !__0.disabled;
         __1=readyContact?__0.GlobalPosition():___missile.GlobalPosition()+___missile.transform.forward*100000f;
         if(readyContact && Rules.HasMapArc(___missile)){
             var motion=___missile.GetComponent<MapArc>();

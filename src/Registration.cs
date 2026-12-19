@@ -18,13 +18,14 @@ namespace S75Pack {
 [BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
 [BepInDependency(CnoBridge.Id,BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin:BaseUnityPlugin {
-    internal const string Release="1.1.25";
+    internal const string Release="1.2.0";
     internal static ManualLogSource Log;
-    private void OnDestroy(){CnoBridge.Reset();Salvos.Clear();AdatsParty.Clear();}
+    private void OnDestroy(){SmokeCloudPass.Release();CnoBridge.Reset();Salvos.Clear();AdatsParty.Clear();}
     private void Start(){CnoBridge.Tick(Time.realtimeSinceStartup,true);}
     private void Update(){CnoBridge.Tick(Time.realtimeSinceStartup);}
     private void Awake(){
         Log=Logger;
+        SmokeCloudPass.ObserveErrors();
         new Harmony("no.ground.s75battery").PatchAll(typeof(Plugin).Assembly);
         Log.LogInfo("Cold War SAM Pack "+Release+" loaded.");
         CnoBridge.Tick(Time.realtimeSinceStartup,true);
@@ -101,6 +102,8 @@ internal static partial class Registration {
             InstallTps77(__instance,vehicles,radar,holder,taken);
             InstallAdats(__instance,vehicles,launcher,radar,stockRound,holder,taken);
             InstallShilka(__instance,vehicles,radar,holder,taken);
+            InstallOsa(__instance,vehicles,launcher,radar,stockRound,holder,taken);
+            InstallBuk(__instance,vehicles,launcher,radar,stockRound,holder,taken);
         }catch(Exception e){
             if(holder && holder!=vault)Object.Destroy(holder);
             foreach(var d in staged)if(d)Object.Destroy(d);
@@ -340,12 +343,12 @@ internal static partial class Registration {
         else if(kind==Kind.ClamShell){d.length=16.05f;d.width=13.36f;d.height=39f;}
         else if(kind==Kind.TinShield){d.length=7.6f;d.width=4.2f;d.height=7.4f;}
         else if(kind==Kind.FlapLid){d.height=6.3f;}
-        else if(kind==Kind.SNR125){d.length=5.4f;d.width=4.31f;d.height=7.19f;}
+        else if(kind==Kind.SNR125){d.length=5.14730f;d.width=5.80969f;d.height=7.598309f;}
         else if(station){d.length=5.800780f;d.width=8.298363f;d.height=7.352465f;}
         else if(gammon){
-            d.length=kind==Kind.SquarePair?4.7f:kind==Kind.P35?10.293398f:5.2f;
-            d.width=kind==Kind.P35?10f:kind==Kind.PRV17?3.7f:7.7f;
-            d.height=kind==Kind.P35?11f:kind==Kind.PRV17?7.9f:6.7f;
+            d.length=kind==Kind.SquarePair?9f:kind==Kind.P35?10.293398f:7.83691f;
+            d.width=kind==Kind.P35?10f:kind==Kind.PRV17?7.10739f:11.8f;
+            d.height=kind==Kind.P35?11f:kind==Kind.PRV17?11.54479f:9.47266f;
         }else{d.height=kind==Kind.P12?6.5f:6.25f;}
         var scanParent=s.pitch?s.pitch:s.yaw;
         var scanOffset=kind==Kind.TPS77?Vector3.up*3.2f:kind==Kind.P35?Vector3.up*2.7f:kind==Kind.TinShield?Vector3.up*2.42f:Vector3.zero;

@@ -38,6 +38,8 @@ internal static class StationRequest {
             !GameTargets.Allows(rack.unit,requested))
             return false;
 
+        if (Rules.Is(rack.unit,CatalogKeys.Buk))
+            return HasMobileContact(rack,requested) && rack.Permits(requested) && rack.Facing(requested) && Salvos.Available(rack,requested);
         if (Rules.Is(rack.unit,CatalogKeys.Strela10) || Rules.Is(rack.unit,CatalogKeys.Adats)) {
             var view=rack.unit.GetComponent<MobileRackView>();
             if (!view || !view.isActiveAndEnabled || view.InProgress(requested)) return false;

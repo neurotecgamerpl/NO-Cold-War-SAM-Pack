@@ -14,6 +14,7 @@ public sealed class GameFlight:MonoBehaviour {
         return (five?5.5f:gammon?5f:MaxMach)*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));
     }
     internal static float PatriotSpeed(float altitude,bool two){return (two?5f:3.5f)*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
+    internal static float BukSpeed(float altitude){return BukStats.Mach*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
     internal static float AdatsSpeed(float altitude){return AdatsStats.Mach*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
     internal static float StrelaSpeed(float altitude){return 2.1f*LevelInfo.GetSpeedOfSound(Mathf.Max(0,altitude));}
     internal static float StrelaFraction(float age){
@@ -45,12 +46,12 @@ public sealed class GameFlight:MonoBehaviour {
         bool reportPeak=Rules.Is(round,CatalogKeys.FiveV55R);
         while(round && !round.disabled){
             // After Unity integrates this tick's native motor, drag and gravity.
-            float previousSpeed=round.rb?round.rb.velocity.magnitude:0f;
+            float previousSpeed=round.rb?round.rb.linearVelocity.magnitude:0f;
             yield return afterPhysics;
             ApplySpeed(round,previousSpeed,Time.fixedDeltaTime);
             if(reportPeak && round && round.IsServer && round.LocalSim && !round.disabled && round.rb){
                 float sound=LevelInfo.GetSpeedOfSound(Mathf.Max(0f,Altitude(round)));
-                if(sound>0f)PeakMach=Mathf.Max(PeakMach,round.rb.velocity.magnitude/sound);
+                if(sound>0f)PeakMach=Mathf.Max(PeakMach,round.rb.linearVelocity.magnitude/sound);
             }
         }
     }
@@ -73,19 +74,21 @@ public sealed class GameFlight:MonoBehaviour {
         bool gammon=Rules.Is(round,CatalogKeys.GammonRound);
         bool five=Rules.Is(round,CatalogKeys.FiveV55R);
         if(five && round.boosterIsAttached)return;
-        bool neva=Rules.NevaRound(round),strela=Rules.StrelaRound(round),adats=Rules.AdatsRound(round);
+        bool buk=Rules.BukRound(round),neva=Rules.NevaRound(round),strela=Rules.StrelaRound(round),adats=Rules.AdatsRound(round);
         bool hawk=Rules.Is(round,CatalogKeys.HawkRound);
         bool pac=Rules.PatriotRound(round);
         bool powered=round.EngineOn();
         // PAC-2 has one motor with no ignition delay. Coast speed belongs to the game.
         bool pac2=pac && Rules.Is(round,CatalogKeys.PAC2Round);
         if(pac2 && !powered)return;
-        float cap=adats?AdatsSpeed(Altitude(round)):strela?StrelaSpeed(Altitude(round)):neva?NevaSpeed(Altitude(round)):pac?PatriotSpeed(Altitude(round),pac2):hawk?HawkSpeed(Altitude(round)):TopSpeed(Altitude(round),gammon,five);
-        Vector3 velocity=body.velocity;
+        float cap=buk?BukSpeed(Altitude(round)):adats?AdatsSpeed(Altitude(round)):strela?StrelaSpeed(Altitude(round)):neva?NevaSpeed(Altitude(round)):pac?PatriotSpeed(Altitude(round),pac2):hawk?HawkSpeed(Altitude(round)):TopSpeed(Altitude(round),gammon,five);
+        Vector3 velocity=body.linearVelocity;
         float speed=velocity.magnitude;
         if(speed<.01f)return;
         float adjusted=Mathf.Min(speed,cap);
-        if(five){
+        if(buk){
+            if(powered)adjusted=BukStats.SpeedKeyframe(round.timeSinceSpawn,cap,previousSpeed);
+        }else if(five){
             bool coasting=!powered && round.timeSinceSpawn>=RoundSetup.TubePopSeconds+RoundSetup.FiveSeconds;
             adjusted=GameTimeline.FiveSpeed(previousSpeed,speed,cap,step,coasting);
         }else if(hawk){
@@ -105,7 +108,7 @@ public sealed class GameFlight:MonoBehaviour {
             // Neither crossing a phase boundary nor reacquiring thrust can jump ahead.
             if(previousSpeed>.01f)adjusted=Mathf.Min(Mathf.Max(adjusted,now*cap),previousSpeed+gain);
         }
-        if(adjusted!=speed){body.velocity=velocity*(adjusted/speed);round.speed=adjusted;}
+        if(adjusted!=speed){body.linearVelocity=velocity*(adjusted/speed);round.speed=adjusted;}
     }
 }
 [HarmonyPatch(typeof(Missile),"ApplyAero")]
@@ -126,6 +129,7 @@ internal static class GameSpeedInfo {
     static bool Prefix(Missile __instance,float __0,float __1,ref float __result){
         bool gammon=Rules.Is(__instance,CatalogKeys.GammonRound);
         bool five=Rules.Is(__instance,CatalogKeys.FiveV55R);
+        if(Rules.BukRound(__instance)){__result=GameFlight.BukSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
         if(Rules.AdatsRound(__instance)){__result=GameFlight.AdatsSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
         if(Rules.StrelaRound(__instance)){__result=GameFlight.StrelaSpeed(Mathf.Lerp(__0,__1,.5f));return false;}
         if(Rules.NevaRound(__instance)){__result=GameFlight.NevaSpeed(Mathf.Lerp(__0,__1,.5f));return false;}

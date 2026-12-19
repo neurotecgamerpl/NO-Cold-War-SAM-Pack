@@ -34,6 +34,8 @@ internal static class Smoke {
     internal static ParticleSystem SystemAt(Vector3 pos,CloudKind kind,Transform parent=null){
         var mat=Material();if(!mat)return null;
         var root=new GameObject("S75 "+kind);root.transform.SetParent(parent?parent:Datum.origin,false);root.transform.position=pos;
+        // Nuclear Option 0.35 composites clouds over transparency on this layer.
+        root.layer=PhysicsLayers.PreCloud;
         var ps=root.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         var main=ps.main;main.loop=true;main.playOnAwake=false;main.simulationSpace=ParticleSystemSimulationSpace.Local;
         main.cullingMode=ParticleSystemCullingMode.AlwaysSimulate;main.startSpeed=0;main.gravityModifier=0;
@@ -57,12 +59,13 @@ internal static class Smoke {
         var colors=ps.colorOverLifetime;colors.enabled=true;colors.color=new ParticleSystem.MinMaxGradient(gradient);
         var renderer=ps.GetComponent<ParticleSystemRenderer>();renderer.sharedMaterial=mat;renderer.maxParticleSize=1;
         renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;renderer.sortMode=ParticleSystemSortMode.Distance;
+        root.AddComponent<SmokeDepthShape>();
         root.AddComponent<CloudEnvironment>().Bind(renderer,ps);
         ps.Play();return ps;
     }
-    internal static void Launch(Vector3 nozzle,Vector3 direction){
+    internal static void Launch(Vector3 nozzle,Vector3 direction,float sizeScale=1f){
         var ps=SystemAt(nozzle,CloudKind.Launch);if(!ps)return;
-        var plume=ps.gameObject.AddComponent<LaunchCloud>();plume.Begin(ps,direction);
+        var plume=ps.gameObject.AddComponent<LaunchCloud>();plume.Begin(ps,direction,sizeScale);
     }
     internal static void Puff(ParticleSystem ps,Vector3 pos,Vector3 velocity,float size,float lifetime,Color color){
         var p=new ParticleSystem.EmitParams{position=pos,velocity=velocity,startSize=size,startLifetime=lifetime,startColor=color,rotation=Random.Range(0,360f)};
@@ -75,7 +78,9 @@ public sealed class LaunchCloud:MonoBehaviour {
     private Color dustTint;
     private float elapsed;
     private int smokeCount,dustCount,dustBudget;
-    internal void Begin(ParticleSystem source,Vector3 direction){
+    private float scale;
+    internal void Begin(ParticleSystem source,Vector3 direction,float sizeScale){
+        scale=sizeScale;
         cloud=source;back=Vector3.ProjectOnPlane(-direction,Vector3.up).normalized;
         if(back.sqrMagnitude<.01f)back=Vector3.back;
         side=Vector3.Cross(Vector3.up,back);
@@ -110,14 +115,14 @@ public sealed class LaunchCloud:MonoBehaviour {
         float depth=Random.value,spread=Random.Range(-1f,1f);
         Vector3 p=back*depth*3.4f+side*spread*(.48f+depth*.92f)+Vector3.up*Random.Range(.1f,.8f);
         Vector3 v=back*Random.Range(2.6f,8.5f)+side*spread*2.7f+Vector3.up*Random.Range(.55f,1.8f);
-        Smoke.Puff(cloud,p,v,Random.Range(2.8f,5.3f),Random.Range(3.1f,6.6f),new Color(.96f,.96f,.93f,Random.Range(.28f,.47f)));
+        Smoke.Puff(cloud,p*scale,v*scale,scale*Random.Range(2.8f,5.3f),Random.Range(3.1f,6.6f),new Color(.96f,.96f,.93f,Random.Range(.28f,.47f)));
     }
     private void GroundDust(){
         float spread=Random.Range(-1f,1f),dist=Random.Range(.2f,4f);
         Vector3 p=groundBack*dist+groundSide*spread*(.8f+dist*.65f)+normal*Random.Range(.12f,.55f);
         Vector3 v=groundBack*Random.Range(3.8f,9f)+groundSide*spread*Random.Range(3f,7f)+normal*Random.Range(.15f,.72f);
         Color tint=Color.Lerp(dustTint,Color.white,Random.Range(0,.12f));tint.a=Random.Range(.20f,.39f);
-        Smoke.Puff(dust,p,v,Random.Range(2.1f,4.8f),Random.Range(4f,8.1f),tint);
+        Smoke.Puff(dust,p*scale,v*scale,scale*Random.Range(2.1f,4.8f),Random.Range(4f,8.1f),tint);
     }
 }
 [DefaultExecutionOrder(500)]
@@ -144,8 +149,8 @@ public sealed class FlightSmoke:MonoBehaviour {
         Vector3 travel=pos-lastScenePosition;
         if(!hasSample)pose.Reset(transform.forward,transform.up);
         var rb=missile.rb;
-        if(rb && !rb.isKinematic && rb.velocity.sqrMagnitude>1f)
-            pose.Sample(rb.velocity);
+        if(rb && !rb.isKinematic && rb.linearVelocity.sqrMagnitude>1f)
+            pose.Sample(rb.linearVelocity);
         else if(hasSample && travel.sqrMagnitude>.0001f && travel.sqrMagnitude<350f*350f)
             pose.Sample(origin?origin.TransformVector(travel):travel);
         if(pose.moving)graphics.rotation=Quaternion.LookRotation(pose.forward,pose.up);
@@ -157,6 +162,7 @@ public sealed class FlightSmoke:MonoBehaviour {
     private Transform shortRoot;
     // Serialized on the local artwork prefab. All other trails default to full size.
     public float visualScale=1f;
+    public float launchPlumeScale;
     public float ignitionDelay=RoundSetup.TubePopSeconds,singleBurn=RoundSetup.FiveSeconds,singleTail=RoundSetup.FiveTail;
     public Transform booster;
     public Transform[] pods;
@@ -199,6 +205,9 @@ public sealed class FlightSmoke:MonoBehaviour {
             previous=Vector3.zero;
             core=Smoke.SystemAt(rear,CloudKind.Core);if(!core){enabled=false;return;}
             wake=Smoke.SystemAt(rear,CloudKind.Wake,core.transform);
+            if(launchPlumeScale>0f && age<.5f && missile.owner &&
+               (missile.owner.transform.position-rear).sqrMagnitude<35f*35f)
+                Smoke.Launch(rear,graphics.forward,launchPlumeScale);
             ribbon=new NearRibbon(core.transform,Smoke.Material(),visualScale);
             CorePuff(Vector3.zero,CoreStep*visualScale);WakePuff(Vector3.zero,WakeStep*visualScale);
             if(!singleStage && missile.owner && !missile.owner.IsServer && (missile.owner.transform.position-rear).sqrMagnitude<35*35)
@@ -253,8 +262,8 @@ public sealed class FlightSmoke:MonoBehaviour {
         debris.transform.SetParent(Datum.origin,false);
         debris.transform.SetPositionAndRotation(pod.TransformPoint(0,RoundSetup.PodOffset,-3.65f*RoundSetup.GammonAxial),pod.rotation);
         pod.SetParent(debris.transform,true);
-        var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.drag=.24f;
-        rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)+outward*6f-graphics.forward*8f;
+        var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.linearDamping=.24f;
+        rb.linearVelocity=(missile.rb?missile.rb.linearVelocity:Vector3.zero)+outward*6f-graphics.forward*8f;
         rb.angularVelocity=pod.right*.64f;Destroy(debris,12f);
     }
     private void DropBooster(){
@@ -263,8 +272,8 @@ public sealed class FlightSmoke:MonoBehaviour {
         debris.transform.SetParent(Datum.origin,false);
         debris.transform.SetPositionAndRotation(graphics.TransformPoint(0,0,neva?-2.06f:-3.93f*RoundSetup.S75Axial),graphics.rotation);
         booster.SetParent(debris.transform,true);booster=null;
-        var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.drag=.24f;rb.angularDrag=.18f;
-        rb.velocity=(missile.rb?missile.rb.velocity:Vector3.zero)-graphics.forward*9f;
+        var rb=debris.AddComponent<Rigidbody>();rb.detectCollisions=false;rb.useGravity=true;rb.linearDamping=.24f;rb.angularDamping=.18f;
+        rb.linearVelocity=(missile.rb?missile.rb.linearVelocity:Vector3.zero)-graphics.forward*9f;
         rb.angularVelocity=graphics.right*.68f+graphics.forward*.38f;
         Destroy(debris,12f);
     }

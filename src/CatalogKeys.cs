@@ -8,6 +8,11 @@ internal static class CatalogKeys {
     private const string Legacy="S75Pack_";
 
     internal const string Shilka=Prefix+"Shilka";
+    internal const string Buk=Prefix+"Buk";
+    internal const string BukRadar=Prefix+"BukRadar";
+    internal const string BukRound=Prefix+"BukRound";
+    internal const string Osa=Prefix+"Osa";
+    internal const string OsaRound=Prefix+"OsaRound";
     internal const string Adats=Prefix+"Adats";
     internal const string CWAR=Prefix+"CWAR";
     internal const string ClamShell=Prefix+"ClamShell";
@@ -49,7 +54,7 @@ internal static class CatalogKeys {
         P15,P35,PAC1,PAC2,PAR,PRV17,
         S300P,SNR125,SquarePair,Strela10,TPS77,TinShield,
         AdatsRound,FiveV55R,GammonRound,HawkRound,NevaRound,PAC1Round,
-        PAC2Round,Round,StrelaRound,Shilka,
+        PAC2Round,Round,StrelaRound,Shilka,Osa,OsaRound,Buk,BukRadar,BukRound,
     };
 
     internal static string LegacySeed(string key){

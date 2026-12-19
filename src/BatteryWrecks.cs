@@ -174,9 +174,10 @@ public sealed class DisabledVisual:MonoBehaviour {
     public void Show(){
         if(applied || !root || !finish)return;
         applied=true;
+        if(art.kind==Kind.ClamShell)ClamCollapse.Begin(art.yaw,null);
         if(art.visibleRound)art.visibleRound.SetActive(false);
         var head=art.artworkElevation?art.artworkElevation:art.pitch;
-        if(head)head.localRotation*=Quaternion.Euler(0,0,9f);
+        if(head && art.kind!=Kind.ClamShell)head.localRotation*=Quaternion.Euler(0,0,9f);
         foreach(var filter in root.GetComponentsInChildren<MeshFilter>(true)){
             if(art.visibleRound && filter.transform.IsChildOf(art.visibleRound.transform))continue;
             var renderer=filter.GetComponent<MeshRenderer>();
@@ -202,7 +203,9 @@ internal static class ShowDisabledVehicle {
 public sealed class WreckVisual:MonoBehaviour {
     public Transform yaw,head;
     private void Awake(){
-        var art=WreckSpawn.source;if(!art)return;
+        var art=WreckSpawn.source;
+        ClamCollapse.Begin(yaw,art ? art.yaw : null);
+        if(!art)return;
         if(yaw && art.yaw)yaw.localRotation=art.yaw.localRotation;
         var liveHead=art.artworkElevation?art.artworkElevation:art.pitch;
         if(head && liveHead){

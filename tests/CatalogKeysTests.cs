@@ -14,7 +14,7 @@ static class CatalogKeysTests {
         // Freeze the actual spellings in old mission files, independently of the current code.
         var suffixes=("Launcher Director P12 P15 Gammon SquarePair P35 PRV17 S300P FlapLid ClamShell "+
             "TinShield Hawk HPIR PAR CWAR PAC1 PAC2 MPQ53 Neva SNR125 Strela10 TPS77 Adats "+
-            "Round GammonRound FiveV55R HawkRound PAC1Round PAC2Round NevaRound StrelaRound AdatsRound Shilka").Split(' ');
+            "Round GammonRound FiveV55R HawkRound PAC1Round PAC2Round NevaRound StrelaRound AdatsRound Shilka Osa OsaRound Buk BukRadar BukRound").Split(' ');
         Check(CatalogKeys.WithLegacyNames<object>(null)==null,"before game initialization");
         var stock=new Dictionary<string,object>{{"base",new object()},{"Base",new object()}};
         Check(CatalogKeys.WithLegacyNames(stock)==stock,"no pack installed");
@@ -49,6 +49,6 @@ static class CatalogKeysTests {
         Check(both["s75pack_tps77"]==reserved["cwsp_tps77"],"remaining alias enabled");
         Check(both["Base"]==both["BASE"] && !both.ContainsKey("s75pack_External"),"other mods unchanged");
         Check(!both.ContainsKey("S75Pack_Hawk"),"partial registration");
-        Console.WriteLine("Passed "+runs+" catalogue checks across 34 identifiers and three loading cycles.");
+        Console.WriteLine("Passed "+runs+" catalogue checks across 39 identifiers and three loading cycles.");
     }
 }

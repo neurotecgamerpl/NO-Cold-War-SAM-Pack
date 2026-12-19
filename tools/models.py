@@ -736,17 +736,170 @@ recessed_exhaust(-5.46,.143,.166,-5.40,.147,pod_offset)
 for z,r in [(-5.13,.221),(-2.47,.226)]:tube(6,(0,pod_offset,z-.021),(0,pod_offset,z+.021),r,n=28)
 prism(5,[[(x,y,z) for y,z in ((.79,-4.91),(.79,-3.99),(1.05,-4.60),(1.06,-5.03))] for x in (-.015,.015)])
 
+# Deployed radar artwork, built in ground coordinates and rebased at the game pivots.
+def radar_bounds(parts):
+    points=np.array([p for name in parts for section in groups[name].values()
+                     for tri in section for p,_,_ in tri])
+    return np.array([points.min(axis=0),points.max(axis=0)])
+
+def radar_rebase(parts, envelope=None, bounds=None):
+    if bounds is None:
+        bounds=radar_bounds(parts)
+    scale=np.ones(3) if envelope is None else np.array(envelope)/(bounds[1]-bounds[0])
+    ground=np.array([0,bounds[0,1],0])
+    for name,pivot in parts.items():
+        for triangles in groups[name].values():
+            for i,tri in enumerate(triangles):
+                triangles[i]=[((np.array(p)-ground)*scale-pivot,unit(np.array(n)/scale),uv) for p,n,uv in tri]
+
+def radar_wire(mat,pts,r):
+    for p,q in zip(pts,pts[1:]):bar(mat,p,q,r)
+
+def radar_stair(a,b,width,n,hand=True):
+    a,b=np.array(a,float),np.array(b,float)
+    across=unit(np.cross(b-a,[0,1,0]))*width/2
+    for side in (-1,1):
+        p,q=a+side*across,b+side*across;bar(2,p,q,.033)
+        if hand:
+            high=np.array([0,.42,0])
+            radar_wire(2,[p,p+high,q+high,q],.021)
+            bar(2,(p+q)/2,(p+q)/2+high,.017)
+    tangent=unit((b-a)*[1,0,1])*.075
+    for t in np.linspace(.035,.97,n):
+        c=a+(b-a)*t
+        prism(1,[[c+sg*across+k*tangent+[0,y,0] for sg,k in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+                 for y in (-.023,.008)])
+
+def radar_rail(a,b,count,height=.58):
+    a,b=np.array(a),np.array(b);up=np.array([0,height,0])
+    for t in np.linspace(0,1,count+1):
+        c=a+(b-a)*t;bar(2,c,c+up,.023)
+    for t in (.49,1):bar(2,a+t*up,b+t*up,.020)
+
+def radar_cabin(cx,cy,cz,w,h,d):
+    box(0,cx,cy,cz,w,h,d,.14)
+    for sign in (-1,1):
+        z=cz+sign*(d/2+.011)
+        for t in (-.39,-.07,.23):
+            box(1,cx+t*w,cy,z,.023,h*.91,.027)
+        x=cx+sign*w*.16
+        box(2,x,cy-.025,z+sign*.011,.92,h*.77,.034,.046)
+        box(0,x,cy-.025,z+sign*.038,.854,h*.74,.035,.038)
+        for y in (-.28,.25):
+            box(1,x-.40,cy+h*y,z+sign*.075,.082,.084,.037)
+        box(2,x+.33,cy-.09,z+sign*.09,.047,.155,.05)
+        for x in (cx-w*.32,cx+w*.36):
+            box(1,x,cy+.1,z+sign*.042,.54,.73,.079,.04)
+            box(2,x,cy+.10,z+sign*.093,.44,.60,.029)
+            for n in range(detail(8,5,3)):
+                box(0,x,cy-.15+n*.49/(detail(8,5,3)-1),z+sign*.115,.444,.034,.049)
+    for x in (-1,1):
+        box(1,cx+x*(w/2+.007),cy,cz,.035,h*.75,d*.77,.055)
+        box(0,cx+x*(w/2+.027),cy,cz,.027,h*.71,d*.72,.05)
+    box(1,cx,cy+h/2-.022,cz,w+.042,.083,d+.043,.055)
+    box(2,cx,cy-h/2+.035,cz,w+.05,.073,d+.039,.035)
+
+def radar_wheel(center,axle,r,width):
+    # A lathed tyre shoulder, recessed rim, convex hub, wheel nuts and chevron tread.
+    p=np.asarray(center);n=unit(axle);along=unit(np.cross(n,[0,1,0]));up=np.array([0,1,0])
+    def at(ax,rr,a):
+        return p+n*(ax*width)+r*rr*(up*cos(a)+along*sin(a))
+    profile=[(-.50,.42,4),(-.50,.74,4),(-.42,.90,4),(-.27,.985,4),
+             (-.12,1,4),(.19,1,4),(.38,.93,4),(.49,.81,4),(.50,.66,4),
+             (.47,.61,2),(.46,.565,1),(.38,.515,0),(.31,.43,0),
+             (.34,.28,0),(.49,.19,1),(.54,.12,2)]
+    count=detail(36,24,16)
+    for (a,ra,_),(b,rb,mat) in zip(profile,profile[1:]):
+        for i in range(count):
+            u,v=i*2*pi/count,(i+1)*2*pi/count
+            normal=(up*cos((u+v)/2)+along*sin((u+v)/2))*((b-a)*width)+n*((ra-rb)*r)
+            face(mat,[at(a,ra,u),at(a,ra,v),at(b,rb,v),at(b,rb,u)],normal)
+    for a,rr,side in [(-.5,.42,-1),(.54,.12,1)]:
+        face(2,[at(a,rr,i*2*pi/count) for i in range(count)],n*side)
+    if LOD<2:
+        for i in range(8):
+            a=2*pi*i/8;tube(2,at(.34,.36,a),at(.41,.36,a),r*.041,n=6)
+    if LOD==0:
+        for i in range(32):
+            a=i*2*pi/32
+            for sign in (-1,1):
+                bar(4,at(sign*.055,.999,a),at(sign*.32,.965,a+sign*.070),.015*r/.55)
+
+def radar_jack(x,z,h=.78,r=.25):
+    cylinder(2,x,.037,z,r,.074)
+    tube(0,(x,.074,z),(x,.16,z),r*.65,r*.37,n=12)
+    cylinder(3,x,.25,z,.051,.23)
+    cylinder(0,x,(h+.31)/2,z,.085,h-.31)
+    cylinder(1,x,h,z,.10,.063)
+    radar_wire(2,[(x-.13,h+.042,z),(x+.14,h+.042,z),(x+.14,h-.032,z)],.018)
+
+def radar_girder(x0,x1,y,z,height,holes):
+    # Through-holes in the web, between solid upper and lower flanges.
+    x0,x1=sorted((x0,x1));span=x1-x0;pitch=span/holes
+    for dy in (-height/2,height/2):box(2,(x0+x1)/2,y+dy,z,span,.032,.13)
+    for j in range(holes):
+        cx=x0+(j+.5)*pitch;r=min(.32*pitch,.36*height)
+        for sign in (-1,1):
+            box(0,cx+sign*(pitch/2+r)/2,y,z,pitch/2-r,height,.072)
+            for i in range(detail(8,6,4)):
+                a=i*pi/detail(8,6,4);b=(i+1)*pi/detail(8,6,4)
+                p=(cx+r*cos(a),y+sign*r*sin(a));q=(cx+r*cos(b),y+sign*r*sin(b))
+                prism(0,[[(p[0],p[1],t),(q[0],q[1],t),(q[0],y+sign*height/2,t),(p[0],y+sign*height/2,t)]
+                         for t in (z-.036,z+.036)])
+
+def radar_truss(start,end,width,height,tip,bays):
+    a,b=np.array(start),np.array(end);v=unit(b-a)
+    across=unit(np.cross(v,[0,1,0] if abs(v[1])<.9 else [0,0,1]))
+    up=unit(np.cross(across,v))
+    def corners(t):
+        c=a+(b-a)*t;factor=1-t*(1-tip)
+        return [c+factor*(across*w*width+up*h*height)*.5 for w,h in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+    for j in range(bays):
+        p,q=corners(j/bays),corners((j+1)/bays)
+        for i in range(4):
+            k=(i+1)%4;bar(1,p[i],q[i],.027);bar(2,p[i],p[k],.019)
+            bar(2,p[i] if j%2==0 else p[k],q[k] if j%2==0 else q[i],.017)
+    ring=corners(1);radar_wire(1,ring+[ring[0]],.020)
+
+def radar_mesh_uv(points,haxis,vaxis,repeat):
+    xy=np.array([(np.dot(p,haxis),np.dot(p,vaxis)) for p in points])*repeat
+    # Keep tile phase across adjacent gores of the same perforated panel.
+    period=np.array([32,16])
+    xy-=np.floor((xy.min(axis=0)-17)/period)*period
+    return xy/(384*.976)
+
+def radar_sheet(mat,points,normal,thick=.04,uv=None):
+    face(mat,points,normal,mapped=uv)
+    if mat<8:
+        offset=unit(normal)*thick
+        face(0,[p-offset for p in points],-np.array(normal),mapped=uv)
+
+def radar_folded_cabin(x,y,z,w,h,d):
+    # A cabin with sloping roof shoulders over a faceted underfloor.
+    radar_cabin(x,y,z,w,h,d)
+    prism(2,[[(x+dx*ww,yy,z+dz*dd) for dx,dz in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+             for yy,ww,dd in [(y-h/2-.22,w*.39,d*.39),(y-h/2,w*.5,d*.5)]])
+
 group('G_Trailer')
-for side in (-1,1):
-    box(2,side*.77,.66,0,.16,.17,4.0)
-    for z in (-1.35,1.35):
-        tube(4,(side*.97,.47,z),(side*1.28,.47,z),.47,n=24)
-        tube(1,(side*1.28,.47,z),(side*1.31,.47,z),.25,n=20)
-        bar(2,(side*.81,.70,z),(side*1.60,.19,z*1.25),.074)
-        cylinder(1,side*1.60,.09,z*1.25,.25,.13)
-    bar(1,(side*.76,.54,-1.73),(side*.09,.36,-3.05),.06)
-box(1,0,.86,0,2.32,.19,4.12,.06)
-cylinder(2,0,1.08,0,.91,.36,28)
+# The PRV's deployed reflector faces the side of its two-axle carriage.
+for x in (-2.60,2.60):
+    tube(2,(x,.55,-1.03),(x,.55,1.03),.126,n=14)
+    for sign in (-1,1):
+        radar_wheel((x,.55,sign*1.04),(0,0,sign),.55,.34)
+        for j in range(detail(3,2,1)):
+            radar_wire(2,[(x-.40+.045*j,.72+j*.026,sign*.71),(x,.56+j*.026,sign*.71),
+                          (x+.40-.045*j,.72+j*.026,sign*.71)],.034)
+for sign in (-1,1):
+    box(2,0,.70,sign*.68,5.51,.25,.16,.03)
+    radar_wire(2,[(2.15,.70,sign*.65),(2.93,.55,sign*.47),(3.68,.37,sign*.064)],.067)
+    for x in (-1.9,1.88):
+        bar(2,(x,.70,sign*.67),(x,.37,sign*1.19),.064)
+        radar_jack(x,sign*1.19,.67,.193)
+for x in (-2.50,-.84,.85,2.50):box(1,x,.77,0,.19,.17,1.56)
+cylinder(2,0,.98,0,1.02,.36);cylinder(1,0,1.20,0,.92,.17)
+ring=[(3.76+.15*cos(a),.37,.092*sin(a)) for a in np.linspace(0,2*pi,detail(17,13,9))]
+radar_wire(2,ring,.035)
+
 # P-35. The wheels and screw jacks stand still as the cabin and the offset screens turn.
 group('P35_Base')
 def p35_rail(mat, points, radius):
@@ -980,196 +1133,383 @@ for triangles in faces.values():
         triangles[idx]=[((np.asarray(pos)-p35_origin)*p35_scale,unit(np.asarray(n)/p35_scale),uv) for pos,n,uv in reversed(tri)]
 
 group('PRV_Yaw')
-cabinet(0,.79,-.08,2.47,1.61,3.00)
-box(1,0,1.59,-.09,2.51,.10,3.06,.06)
-ladder(.69,-1.66,.08,1.68,.36)
-# Narrow aft panel on two outriggers, distinct from the main oval reflector.
-aft_frame=[(-1.29,1.66),(-1.57,1.67),(-1.86,2.77),(-1.73,2.77)]
-side_prism(2,-.33,1.18,aft_frame)
+radar_folded_cabin(0,2.38,-.20,4.65,1.96,2.24)
+ladder(.80,-1.384,1.42,3.54,.41)
+for x in (-1.83,-1.22):
+    box(2,x,2.95,-1.345,.39,.39,.030,.041)
+    box(7,x,2.95,-1.365,.325,.31,.025,.025)
+for x in (-.98,.60):
+    box(2,x,3.397,-.33,.82,.055,.65,.03)
+for i in range(detail(13,9,5)):box(2,-1.64+i*.053,3.404,.49,.032,.035,.43)
+# Two triangular uprights, an inspection cage, ladders and the offset ancillary reflector.
 for side in (-1,1):
-    x=-.33+side*.51
-    bar(1,(x,1.65,-.86),(x,2.55,-1.73),.035)
-    bar(2,(x,1.88,-1.49),(x,2.60,-1.72),.025)
-# A separate forward gantry bridges the cabin and the back of the reflector.
-for side in (-1,1):
-    x=side*.80
-    for z in (-.96,1.15):
-        bar(1,(x,1.66,z),(side*.71,3.80,1.58),.078)
-    bar(2,(x,1.67,-.10),(side*.71,4.33,1.62),.040)
-    bar(1,(side*.71,3.80,1.58),(side*.71,4.53,1.72),.061)
-    bar(2,(x,1.68,1.14),(side*1.02,2.02,1.77),.047)
-    for h in (2.43,3.05):
-        bar(2,(side*.78,h,.48+(h-2.43)*.74),(side*.74,h+.35,1.41),.033)
-tube(2,(-.98,3.55,1.68),(.98,3.55,1.68),.139,n=20)
-# Side inspection platform and ladder, set behind the forward dish.
-box(2,1.10,3.26,.78,.70,.09,1.10)
-for x,z in [(1.42,.23),(1.42,1.30),(.78,.23)]:
-    bar(2,(x,3.27,z),(x,3.81,z),.023)
-bar(2,(1.42,3.81,.23),(1.42,3.81,1.30),.024)
-bar(2,(.78,3.81,.23),(1.42,3.81,.23),.024)
-ladder(1.13,.19,1.64,3.27,.36)
+    x=side*1.04
+    for z in (-.98,.86):
+        tube(1,(side*1.40,3.38,z),(x,6.52,1.18),.085,.062,n=10)
+    for j in range(4):
+        t=j/4
+        p=np.array([side*1.40,3.40,-.98]);q=np.array([side*1.40,3.40,.86]);tip=np.array([x,6.52,1.18])
+        bar(2,p+(tip-p)*t,q+(tip-q)*((j+1)/4),.036)
+    tube(2,(x-.13,6.50,1.24),(x+.13,6.50,1.24),.173,n=18)
+    bar(1,(x,6.50,1.24),(x,6.50,1.76),.111)
+box(2,-1.37,5.25,.25,1.04,.10,1.49)
+radar_rail((-1.87,5.31,-.45),(-1.87,5.31,.94),3,.71)
+radar_rail((-1.87,5.31,-.45),(-.91,5.31,-.45),2,.71)
+radar_stair((-1.67,3.39,-.91),(-1.67,5.25,.52),.41,9,False)
+# Slender side array and its small lower, open reflector stand clear of the main aperture.
+radar_truss((2.02,2.69,.06),(2.43,7.88,.41),.37,.41,.42,8)
+for y in (4.39,5.62,6.92):
+    bar(1,(2.00,3.46,.22),(2.40,y,.42),.037)
+def prv_aux(theta,t):
+    v=sin(theta);u=t*cos(theta)
+    return np.array([2.35+u*.61,4.95+v*1.35,.67+.25*u*u+.34*v*v])
+ats=np.linspace(-pi/2,pi/2,detail(17,11,9))
+for a,b in zip(ats,ats[1:]):
+    for c,d in zip(np.linspace(-1,1,7),np.linspace(-1,1,7)[1:]):
+        pts=[prv_aux(a,c),prv_aux(a,d),prv_aux(b,d),prv_aux(b,c)]
+        face(9,pts,[0,0,1],mapped=[(.1,.1),(.26,.1),(.26,.42),(.1,.42)])
+    for c in (-1,-.60,0,.60,1):bar(2,prv_aux(a,c),prv_aux(b,c),.025)
+for a in ats[2:-1:3]:bar(1,prv_aux(a,-1),prv_aux(a,1),.023)
+radar_truss((2.33,4.75,.71),(2.20,5.04,1.79),.20,.20,.36,3)
+# Rear balancing screen on its own inclined rectangular cradle.
+for x in (-.69,.69):
+    radar_wire(1,[(x,3.40,-.56),(x,3.46,-1.44),(x,4.90,-1.96)],.061)
+for i in range(8):
+    a,b=i/8,(i+1)/8
+    def aft(t,u):return np.array([u*.72,3.71+t*1.33,-1.52-t*.41-.19*t*t-.07*u*u])
+    panel=[aft(a,-1),aft(a,1),aft(b,1),aft(b,-1)]
+    radar_sheet(1,panel,(0,.22,-1))
+for side in (-1,1):radar_wire(2,[aft(t,side) for t in (0,.5,1)],.036)
 
 group('PRV_Head')
-# The local origin stays at the old animation pivot; the whole shell is forward of the cabin.
-prv_front=2.28
-def tall_pt(theta,u):
-    v=sin(theta);h=u*cos(theta)
-    return np.array((1.63*h,3.17*v,prv_front+.48*h*h+.20*v*v))
-ts=np.linspace(-pi/2,pi/2,detail(37,25,13));us=np.linspace(-1,1,detail(25,13,7))
-screen_origin=(0,0,1.66,3.64)
-for j,(a,b) in enumerate(zip(ts,ts[1:])):
-    openwork=abs((a+b)*.5)>pi*.29
-    for u,v in zip(us,us[1:]):
-        quad=[tall_pt(a,u),tall_pt(a,v),tall_pt(b,v),tall_pt(b,u)]
-        if openwork:face(9,quad,(0,0,1))
+# Vertical oval, four metres wide and ten high. The perforated ends and the
+# smooth horizontal skin strips follow the rounded, forward-curving profile.
+prv_center=np.array([0,6.50,2.00])
+def prv_surface(v,u):
+    x=2*u*sqrt(max(0,1-v*v))
+    return prv_center+np.array((x,5*v,1.36*v*v+.23*(x/2)**2+.08*v))
+levels=np.unique(np.r_[np.linspace(-1,1,detail(33,21,13)),-.60,.59])
+cols=np.linspace(-1,1,detail(15,9,7))
+for lo,hi in zip(levels,levels[1:]):
+    mesh=hi<=-.59999 or lo>=.58999
+    for a,b in zip(cols,cols[1:]):
+        pts=[prv_surface(lo,a),prv_surface(lo,b),prv_surface(hi,b),prv_surface(hi,a)]
+        if mesh:
+            face(8,pts,(0,0,1),mapped=radar_mesh_uv(pts,[1,0,0],[0,1,0],150))
         else:
-            face(1,quad,(0,0,1));face(0,[p-(0,0,.045) for p in reversed(quad)],(0,0,-1))
-    if not openwork:
-        for side in (-1,1):edge_strip(1,tall_pt(a,side),tall_pt(b,side),.045,(side,0,0))
-        for theta,neighbor,side in ((a,ts[max(j-1,0)],-1),(b,ts[min(j+2,len(ts)-1)],1)):
-            if abs((theta+neighbor)*.5)>pi*.29:
-                for u,v in zip(us,us[1:]):edge_strip(1,tall_pt(theta,u),tall_pt(theta,v),.045,(0,side,0))
-    for side in (-1,1):bar(2,tall_pt(a,side),tall_pt(b,side),.034)
-    for u in (-.74,-.45,0,.45,.74):
-        bar(2,tall_pt(a,u)-(0,0,.075),tall_pt(b,u)-(0,0,.075),.018)
-for theta in ts[2::3]:
-    for a,b in zip(us,us[1:]):
-        bar(2,tall_pt(theta,a)-(0,0,.075),tall_pt(theta,b)-(0,0,.075),.026)
+            uv=[(.51+(p[0]-prv_center[0])*.13,.5+(p[1]-prv_center[1])*.077) for p in pts]
+            radar_sheet(0,pts,(0,0,1),.047,uv)
+    for u in (-1,1):
+        a,b=prv_surface(lo,u),prv_surface(hi,u)
+        face(1,[a,b,b-[0,0,.068],a-[0,0,.068]],(u,(hi+lo)/2,0))
+for v in (-.89,-.75,-.60,-.39,-.17,.06,.30,.59,.72,.86):
+    us=np.linspace(-1,1,detail(15,9,7))
+    radar_wire(1,[prv_surface(v,u)-[0,0,.091] for u in us],.048)
+    if -.60<=v<=.59:
+        radar_wire(1,[prv_surface(v,u)+[0,0,.004] for u in us],.011)
+for u in (-.91,-.70,-.47,-.24,0,.24,.47,.70,.91):
+    radar_wire(1,[prv_surface(v,u)-[0,0,.074] for v in levels],.034)
+# Deep backing frame and alternating cross-bracing are visible from aft.
 for side in (-1,1):
-    for h in (-.86,-.52,.52,.86):
-        edge=tall_pt(h,side*.77)
-        bar(2,(side*.72,0,1.65),edge,.052)
-        bar(2,(side*.72,0,1.65),tall_pt(h,0),.043)
-    tube(1,(side*.72,0,1.61),(side*.72,0,prv_front),.133,n=16)
-    bar(2,tall_pt(-.31,side*.74),(0,.03,prv_front+1.45),.037)
-bar(2,tall_pt(.70,0),(0,.03,prv_front+1.45),.041)
-box(2,0,.06,prv_front+1.45,.16,.32,.24,.046)
+    vs=np.array([-.91,-.72,-.50,-.25,0,.25,.50,.72,.91])
+    def rib(v):
+        return prv_surface(v,.55*side)-[0,0,.14+.64*(1-abs(v))]
+    radar_wire(2,[rib(v) for v in vs],.062)
+    for a,b in zip(vs,vs[1:]):
+        bar(1,rib(a),prv_surface(b,side*.80)-[0,0,.075],.039)
+        bar(2,rib(b),prv_surface(a,-side*.54)-[0,0,.085],.029)
+    for v in (-.55,.60):
+        bar(1,(side*1.03,6.50,1.24),rib(v),.074)
+# The cantilever is carried by two clevises on the rim next to the auxiliary
+# aerial. Its forward end returns inboard over the clear face of the reflector.
+tip=prv_center+[0,0,3.50]
+rim_top=prv_surface(.30,.997)
+rim_lower=prv_surface(.12,.997)
+heel=(rim_top+rim_lower)*.5
+for mount in (rim_top,rim_lower):
+    box(1,*mount,.21,.23,.17,.028)
+    tube(2,mount-[.12,0,0],mount+[.12,0,0],.086,n=12)
+    bar(1,mount, mount+[-.23,0,-.31],.060)
+# Triangular sections keep the open underside and carry the hinge loads around the lip.
+shoulder=heel+[.035,.13,.69]
+start=[rim_top+[.015,0,.045],rim_lower+[.025,0,.06],heel+[.22,0,-.035]]
+elbow=[shoulder+[0,.27,0],shoulder+[0,-.31,0],shoulder+[.30,-.04,0]]
+end=[tip+[0,.075,-.14],tip+[0,-.070,-.14],tip+[.095,0,-.16]]
+stations=[start,elbow]+[[a+(b-a)*t for a,b in zip(elbow,end)]
+                       for t in (.20,.40,.60,.80,1.)]
+for index,(p,q) in enumerate(zip(stations,stations[1:])):
+    for i in range(3):
+        j=(i+1)%3
+        bar(1,p[i],q[i],.039 if index<3 else .029)
+        bar(2,p[i],p[j],.025)
+        bar(2,p[i if index%2 else j],q[j if index%2 else i],.023)
+radar_wire(1,end+[end[0]],.023)
+tube(1,tip-[0,0,.18],tip+[0,0,.10],.106,.084,n=16)
+box(2,*tip,.18,.124,.23,.024)
+radar_rebase({'G_Trailer':(0,0,0),'PRV_Yaw':(0,1.26,0),'PRV_Head':(0,6.5,1.24)})
 
-# Store the dish in its bearing's local coordinates for elevation animation.
+group('SQ_Base')
+# Four heavy road wheels and a box-section carriage on its spread ground pads.
+for z in (-2.77,2.77):
+    tube(2,(-1.24,.63,z),(1.24,.63,z),.168,n=16)
+    for side in (-1,1):
+        radar_wheel((side*1.22,.63,z),(side,0,0),.63,.405)
+        for j in range(detail(3,2,1)):
+            radar_wire(2,[(side*.74,.80+j*.035,z-.56+j*.042),
+                          (side*.74,.64+j*.035,z),(side*.74,.80+j*.035,z+.56-j*.042)],.052)
+for side in (-1,1):
+    box(2,side*.73,.76,.08,.23,.33,5.97,.049)
+    radar_wire(2,[(side*.74,.85,2.46),(side*.58,.64,3.55),(side*.08,.42,4.52)],.072)
+    for z in (-2.14,1.98):
+        tip=side*(3.74 if side*z<0 else 1.99)
+        bar(2,(side*.79,.79,z),(tip,.39,z+.24),.108)
+        if abs(tip)>2:
+            box(2,(side*.86+tip)/2,.48,z+.24,abs(tip-side*.86),.18,.19)
+            box(1,side*1.21,.52,z+.24,.84,.21,.23)
+        radar_jack(tip,z+.24,.73,.279)
+for z in (-2.63,-1.15,.88,2.65):
+    box(1,0,.92,z,1.91,.175,.20)
+# A broad parking beam extends from the rear of the undercarriage.
+radar_wire(2,[(0,.62,-2.62),(0,.44,-3.35),(0,.27,-4.12)],.120)
+radar_jack(0,-4.13,.60,.24)
+eye=[(.12*cos(a),.42,4.54+.15*sin(a)) for a in np.linspace(0,2*pi,detail(17,13,9))]
+radar_wire(2,eye,.046)
+cylinder(2,0,1.11,0,1.13,.37);cylinder(1,0,1.32,0,1.06,.144)
+
+# Park the wheeled carriage obliquely to the head; both wheel stations are
+# visible from its broad face. The bearing above it can turn independently.
+angle=pi*68/180
+sq_park=np.array([[cos(angle),0,sin(angle)],[0,1,0],[-sin(angle),0,cos(angle)]])
+for section in faces.values():
+    for i,tri in enumerate(section):
+        section[i]=[(sq_park@p,sq_park@n,uv) for p,n,uv in tri]
+
+group('SQ_Yaw')
+radar_folded_cabin(0,2.56,-.11,6.58,2.29,2.88)
+# Long service cabin with a sloping roof and individually hinged end hatches.
+for sign in (-1,1):
+    z=-.11+sign*1.454
+    for x in (-2.61,2.28):
+        box(0,x,2.45,z+sign*.044,.74,1.00,.054,.044)
+        if LOD!=2:
+            for k in (-1,1):box(2,x-.33,2.45+k*.33,z+sign*.085,.054,.12,.038)
+    radar_wire(2,[(-3.03,3.53,z),(-2.87,3.60,z+sign*.04),
+                  (2.79,3.60,z+sign*.04),(3.10,3.44,z)],.028)
+box(2,.02,3.74,-.45,2.46,.095,1.46,.04)
+cylinder(1,0,3.83,-.23,1.04,.205,n=24)
+# The centre is a broad enclosed pedestal with bolted side cheeks below the
+# horizontal hinge. Its casing fills the space between the roof and the head.
+prism(0,[[(-w,y,z-d),(w,y,z-d),(w,y,z+d),(-w,y,z+d)]
+         for y,w,d,z in [(3.88,.75,.66,-.16),(4.34,.69,.66,-.12),
+                         (5.62,.50,.53,-.23),(6.28,.51,.44,-.35)]])
+for side in (-1,1):
+    x=side*.70
+    side_prism(1,x,.11,[(-.86,4.0),(.46,4.0),(.39,4.90),(-.12,6.20),(-.71,6.20)])
+    for h in (4.39,4.83,5.29,5.71):
+        tube(2,(x,h,-.36),(x+side*.082,h,-.36),.047,n=8)
+    bar(2,(side*1.56,3.8,.51),(x,5.18,.05),.091)
+# Back service gantry with a grating, stair flight and two landing gates.
+for x in np.linspace(-2.47,2.46,detail(38,23,12)):
+    box(2,x,3.90,-1.48,.073,.046,.78)
+for x in (-2.40,-1.34,.40,1.62,2.43):
+    bar(1,(x,3.63,-1.06),(x,3.86,-1.83),.045)
+radar_rail((-2.52,3.91,-1.84),(.79,3.91,-1.84),5,.63)
+radar_rail((1.50,3.91,-1.84),(2.55,3.91,-1.84),2,.63)
+radar_stair((2.72,.38,-1.82),(1.08,3.91,-1.64),.49,15)
+for side in (-1,1):
+    x=side*1.13
+    for z in (-1.09,.75):
+        tube(1,(side*1.65,3.77,z),(x,6.28,-.35),.112,.086,n=12)
+        bar(2,(side*2.00,3.74,z),(x,5.88,-.36),.065)
+    tube(2,(x-side*.19,6.28,-.35),(x+side*.18,6.28,-.35),.253,n=18)
+    bx=side*1.74
+    box(2,bx,5.65,-1.02,.92,.072,1.13)
+    for z in (-1.54,-.54):
+        bar(1,(bx,5.62,z),(side*1.21,5.22,-.63),.047)
+    radar_rail((bx+side*.45,5.69,-1.52),(bx+side*.45,5.69,-.55),2,.56)
+radar_stair((1.87,3.95,-1.32),(1.79,5.64,-.64),.37,8,False)
+# Perforated circular plate on the long outboard mast. Model its large holes
+# as geometry so each hole has an edge and the sky is visible through it.
+disk=np.array([-5.05,5.22,.71]);normal=unit([-.20,.15,.97])
+tube(1,(-3.09,1.60,.28),disk-normal*.15,.18,.108,n=16)
+bar(2,(-2.92,1.87,.03),disk-normal*.16,.057)
+dh=unit(np.cross([0,1,0],normal));dv=unit(np.cross(normal,dh))
+def disk_pt(radius,theta,offset=0):
+    return disk+dh*(radius*cos(theta))+dv*(radius*sin(theta))+normal*offset
+for ring,count in ((0,6),(1,12),(2,18)):
+    r0,r1=(.098,.305,.525,.746)[ring:ring+2]
+    shift=(ring%2)*pi/count
+    for j in range(count):
+        theta=2*pi*j/count+shift
+        a,b=theta-pi/count,theta+pi/count
+        outer=[disk_pt(r1,a),disk_pt(r1,theta),disk_pt(r1,b),disk_pt((r0+r1)/2,b),
+               disk_pt(r0,b),disk_pt(r0,theta),disk_pt(r0,a),disk_pt((r0+r1)/2,a)]
+        center=disk_pt((r1+r0)/2,theta)
+        inner=[center+unit(p-center)*min((r1-r0)*.335,pi*(r0+r1)*.32/count) for p in outer]
+        for k in range(8):
+            n=(k+1)%8
+            patch=[outer[k],outer[n],inner[n],inner[k]]
+            radar_sheet(1,patch,normal,.026)
+            face(2,[inner[k],inner[n],inner[n]-normal*.026,inner[k]-normal*.026],center-inner[k])
+tube(1,disk-normal*.146,disk+normal*.065,.107,n=16)
+for k in range(3):
+    a=2*pi*k/3
+    bar(2,disk-normal*.13,disk_pt(.69,a,-.04),.026)
+radar_wire(1,[disk_pt(.746,a) for a in np.linspace(0,2*pi,detail(61,37,25))],.020)
+
+group('SQ_Head')
+# Two differently sized, solid reflector wings. The large wing hangs lower and
+# the smaller wing has a visibly shorter outside edge, as in the head-on photograph.
+def sq_leaf(side,u,v):
+    inner=.61 if side==1 else .68
+    width=4.48 if side==1 else 2.96
+    half=2.14 if side==1 else 1.49
+    mid=6.93 if side==1 else 7.24
+    return np.array([side*(inner+width*u+.26*(1-v*v)*u),
+                     mid+half*v+(.18 if side==1 else .23)*u+.085*u*u,
+                     -.12+.62*v*v+.35*u*u+.41*u-.10*v])
+us=np.linspace(0,1,detail(16,10,7));vs=np.linspace(-1,1,detail(15,9,7))
+for side in (-1,1):
+    def web(u,v):return sq_leaf(side,u,v)-[0,0,.21+.58*(1-.64*u)*(1-.18*v*v)]
+    for a,b in zip(us,us[1:]):
+        for c,d in zip(vs,vs[1:]):
+            uv=[(.045+.90*x,.5+.445*y) for x,y in [(a,c),(b,c),(b,d),(a,d)]]
+            pts=[sq_leaf(side,a,c),sq_leaf(side,b,c),sq_leaf(side,b,d),sq_leaf(side,a,d)]
+            radar_sheet(1,pts,(0,0,1),.065,uv)
+        for v in (-1,1):
+            p,q=sq_leaf(side,a,v),sq_leaf(side,b,v)
+            face(2,[p,q,q-[0,0,.065],p-[0,0,.065]],(0,v,0))
+    for u in (0,1):
+        radar_wire(1,[sq_leaf(side,u,v)-[0,0,.032] for v in vs],.040)
+    # Back face: horizontal ribs, deep longitudinal trusses and triangular ends.
+    bays=np.linspace(0,1,detail(9,7,5));rows=np.linspace(-1,1,detail(9,7,5))
+    for j,v in enumerate(rows):
+        radar_wire(2,[sq_leaf(side,u,v)-[0,0,.103] for u in bays],.045)
+        if j%2==0:
+            radar_wire(1,[web(u,v) for u in bays],.048)
+            for i,(a,b) in enumerate(zip(bays,bays[1:])):
+                bar(2,web(a,v),sq_leaf(side,b,v)-[0,0,.11],.033)
+                if j+2<len(rows):
+                    bar(2,web(a if i%2 else b,v),web(b if i%2 else a,rows[j+2]),.036)
+    for u in bays[::2]:
+        radar_wire(2,[web(u,v) for v in rows],.041)
+        for c,d in zip(rows,rows[1:]):bar(2,web(u,c),sq_leaf(side,u,d)-[0,0,.10],.030)
+    for u in (.10,.51):
+        p=web(u,0)
+        bar(1,p,(side*.69,6.28,-.35),.108)
+        bar(1,web(u,-.52),(side*.69,6.28,-.35),.078)
+
+# Keep the trailer and reflector calibration independent of the forward assembly.
+square_parts={'SQ_Base':(0,0,0),'SQ_Yaw':(0,.79,0),'SQ_Head':(0,6.28,-.35)}
+square_bounds=radar_bounds(square_parts)
+square_bounds[1,1]=9.41  # Original body-space height datum for the deployed model.
+
+# Rear equipment case and the access lids of the earlier Square Pair head.
+box(0,0,7.17,-1.27,1.49,2.60,1.85,.13)
+box(1,0,7.18,-2.214,1.42,2.48,.050,.09)
+for x in (-.48,-.23,.04,.32,.55):
+    box(0,x,7.16,-2.251,.032,2.22,.032)
+for side in (-1,1):
+    x=side*.755
+    box(2,x,7.17,-1.39,.039,1.73,.91,.061)
+    box(0,x+side*.025,7.17,-1.39,.041,1.65,.85,.063)
+    for y in (6.59,7.73):
+        box(1,x+side*.061,y,-1.70,.049,.12,.072)
+    tube(2,(side*.72,6.28,-.35),(side*1.34,6.28,-.35),.199,n=18)
+
+# The reference centre has a long chine on each cheek, a shallow taper
+# towards the nose, and a narrow vertical leading edge above the shelf.
+# Each station gives its depth, bottom and top heights, and the cheek half-width.
+fin_stations=[
+    (-.48,5.99,8.29,.34),(.20,5.99,8.36,.40),(.75,5.99,8.41,.41),
+    (2.22,5.99,8.41,.40),(3.62,6.00,8.23,.315),(4.13,6.03,8.16,.22),
+    (4.39,6.17,8.09,.088),(4.46,6.25,8.02,.046)]
+def square_cheek_section(station):
+    z,bottom,top,half=station
+    height=top-bottom
+    return [(u*half,bottom+v*height,z) for u,v in
+            [(-.12,0),(.12,0),(.82,.31),(1,.49),(.96,.55),(.39,.91),
+             (.09,1),(-.09,1),(-.39,.91),(-.96,.55),(-1,.49),(-.82,.31)]]
+cheeks=[square_cheek_section(station) for station in fin_stations]
+prism(0,cheeks)
+for side in (-1,1):
+    def on_chine(station):
+        z,bottom,top,half=station
+        return (side*(half+.014),bottom+.505*(top-bottom),z)
+    radar_wire(1,[on_chine(p) for p in fin_stations[1:-1]],.018)
+
+# Nearly flat working shelf with clipped forward corners and a shallow,
+# chamfered underside. The outer lip ends aft of the partition's nose.
+def square_tray_section(z,half,top,drop):
+    return [(half*u,top+dy,z) for u,dy in
+            [(-1,0),(-.38,-drop),(.38,-drop),(1,0),(1,.049),(-1,.049)]]
+tray_stations=[(-.36,.85,5.96,.13),(.36,1.04,5.96,.19),(.99,1.13,5.96,.23),
+              (3.53,1.13,5.96,.23),(3.81,1.04,5.99,.18),(4.00,.84,6.01,.10)]
+prism(1,[square_tray_section(*p) for p in tray_stations])
+for side in (-1,1):
+    radar_wire(2,[(side*half,top+.018,z) for z,half,top,drop in tray_stations],.021)
+    bar(2,(side*.57,6.22,-.45),(side*.85,5.91,.56),.052)
+
+# Oval-edged case on the large-reflector side. Two narrow straps wrap the
+# canted shell; the underside has short mounting brackets and two cable loops.
+pod_back=np.array([.50,7.15,3.10])
+pod_front=np.array([.70,7.10,4.16])
+pod_axis=unit(pod_front-pod_back)
+pod_right=unit(np.cross([0,1,0],pod_axis));pod_up=unit(np.cross(pod_axis,pod_right))
+angle=.65
+pod_h=cos(angle)*pod_right+sin(angle)*pod_up
+pod_v=-sin(angle)*pod_right+cos(angle)*pod_up
+pod_outline=[(-.84,-1),(.73,-1),(1,-.72),(1,.73),(.73,1),(-.82,1),(-1,.78),(-1,-.76)]
+def square_pod_ring(t,half_w,half_h):
+    c=pod_back+t*(pod_front-pod_back)
+    return [c+u*half_w*pod_h+v*half_h*pod_v for u,v in pod_outline]
+prism(1,[square_pod_ring(0,.26,.23),square_pod_ring(.10,.31,.26),
+         square_pod_ring(.92,.31,.26),square_pod_ring(1,.27,.23)])
+for t in (.19,.77):
+    prism(0,[square_pod_ring(t,.322,.269),square_pod_ring(t+.035,.322,.269)])
+# Small raised front cover, with the mounting feet set back from the end.
+prism(0,[square_pod_ring(1.002,.225,.184),square_pod_ring(1.025,.218,.179)])
+for z in (3.34,3.86):
+    bar(2,(.26,6.77,z),(.64,6.95,z),.052)
+    if LOD!=2:
+        radar_wire(2,[(.75,6.91,z),(.83,6.77,z+.05),(.71,6.67,z+.14),
+                      (.42,6.67,z+.11),(.26,6.77,z+.07)],.023)
+
+# Opposite side: a horizontal barrel above a separate rectangular flared
+# hood. The hood is lower, projects farther, and stands on an open trestle.
+tube(0,(-.60,7.18,3.13),(-.60,7.18,3.79),.211,.189,n=18)
+tube(1,(-.60,7.18,3.77),(-.60,7.18,3.89),.190,.134,n=18)
+tube(2,(-.60,7.18,3.14),(-.60,7.18,3.20),.221,n=16)
+bar(2,(-.29,7.04,3.44),(-.60,7.07,3.44),.068)
+def square_hood_section(z,w,h):
+    cx=-.58;cy=6.56
+    return [(cx+w*u,cy+h*v,z) for u,v in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+prism(0,[square_hood_section(3.41,.10,.079),square_hood_section(3.70,.136,.112),
+         square_hood_section(4.45,.306,.23)])
+prism(1,[square_hood_section(4.45,.317,.243),square_hood_section(4.50,.317,.243)])
+face(2,square_hood_section(4.504,.281,.206),(0,0,1))
+for z in (3.56,3.89):
+    for x in (-.40,-.76):
+        bar(2,(x,6.02,z),(-.58+(x+.58)*.63,6.45,z+.023),.030)
+    bar(1,(-.78,6.02,z),(-.45,6.44,z+.01),.026)
+radar_wire(2,[(-.33,6.56,4.06),(-.40,6.42,4.09),(-.54,6.39,3.88)],.022)
+# Clips and wiring hug each cheek near the rear face of the centre section.
+for side in (-1,1):
+    x=side*.45
+    radar_wire(1,[(side*.37,7.14,.28),(x,7.18,1.15),(side*.40,7.18,2.73),
+                  (side*.33,7.16,3.13)],.024)
+    for z in (.54,.91):
+        radar_wire(2,[(side*.19,8.24,z),(side*.32,7.94,z),(x,7.13,z),
+                      (side*.37,6.68,z),(side*.27,6.46,z)],.023)
+    for y,half in ((6.75,.39),(7.13,.45),(7.52,.40),(7.84,.33)):
+        bar(2,(side*half,y,.52),(side*half,y,.93),.020)
+radar_rebase(square_parts,(11.8,9.5,9.0),square_bounds)
+
 def shift_local_z(offset):
     for triangles in faces.values():
         for tri in triangles:
             for i,((x,y,z),normal,uv) in enumerate(tri):
                 tri[i]=((x,y,z+offset),normal,uv)
-shift_local_z(-1.68)
-
-group('SQ_Base')
-cylinder(2,0,.33,0,.99,.42,32)
-cylinder(1,0,.62,0,1.10,.22,32)
-for axis in (0,1):
-    for sign in (-1,1):
-        reach=2.48 if axis==0 else 2.10
-        def foot(t,y,c):
-            return (t*sign,y,c) if axis==0 else (c,y,t*sign)
-        prism(0,[[foot(t,y,c) for c,y in ((-w,.11),(w,.11),(w,h),(-w,h))]
-                 for t,w,h in ((.33,.27,.39),(reach-.42,.22,.33),(reach,.21,.23))])
-        for c in (-.18,.18):
-            a=foot(reach-.21,.25,c)
-            cylinder(2,*a,.038,.044,8)
-        x,y,z=foot(reach-.15,.075,0)
-        box(2,x,y,z,.47,.12,.43,.028)
-
-group('SQ_Yaw')
-# Folded roof edges and a single inspection hatch on the broad face.
-outline=[(-2.39,.14),(2.39,.14),(2.40,1.45),(2.28,1.68),(-2.28,1.68),(-2.42,1.44)]
-prism(0,[[(x,y,z) for x,y in outline] for z in (-1.10,1.10)])
-box(1,0,1.68,0,4.85,.115,2.38,.075)
-for sign in (-1,1):
-    z=sign*1.12
-    box(2,-.25,.78,z,1.09,.92,.032,.06)
-    box(0,-.25,.78,z+sign*.026,1.04,.87,.027,.05)
-    for y in (.49,1.04):box(2,-.74,y,z+sign*.048,.065,.09,.04)
-    box(3,.19,.80,z+sign*.048,.050,.13,.036)
-    for x in (-1.70,1.37):
-        box(1,x,.92,z,.019,1.03,.024)
-        for y in (.48,1.26):box(2,x+.06,y,z+sign*.022,.06,.065,.028)
-box(0,2.425,.92,-.13,.052,1.27,1.55,.09)
-def railing(start,end,posts,height=.46):
-    a=np.array(start);b=np.array(end);h=np.array((0,height,0))
-    for i in range(posts+1):
-        p=a+(b-a)*i/posts;bar(2,p,p+h,.023)
-    bar(2,a+h,b+h,.026);bar(2,a+h*.50,b+h*.50,.016)
-for a,b in [(-2.32,-1.62),(-1.22,-.23),(.22,1.25),(1.60,2.34)]:
-    railing((a,1.74,1.16),(b,1.74,1.16),1)
-railing((-2.34,1.74,-1.16),(1.87,1.74,-1.16),6)
-railing((-2.36,1.74,-1.10),(-2.36,1.74,1.10),3)
-def slope_ladder(start,end,width_axis,steps):
-    a=np.array(start);b=np.array(end);w=np.array(width_axis)*.5
-    for side in (-1,1):bar(2,a+side*w,b+side*w,.030)
-    for t in np.linspace(.075,.96,steps):
-        p=a+(b-a)*t;bar(1,p-w,p+w,.021)
-slope_ladder((2.84,.12,-.67),(2.37,1.77,-.67),(0,0,.43),8)
-for side in (-1,1):
-    x=side*1.34
-    for z in (-.87,.91):
-        bar(1,(side*1.67,1.75,z),(x,3.98,-.40),.083)
-    bar(1,(x*.80,1.75,-.66),(x,3.98,-.40),.062)
-    tube(2,(x-side*.14,3.98,-.40),(x+side*.13,3.98,-.40),.21,n=24)
-# Outboard perforated plate, supported from the corner of the cabin.
-aux=(-3.74,2.14,.91)
-bar(1,(-2.27,.36,.83),aux,.084)
-bar(2,(-2.30,.64,.65),(-3.48,1.88,.85),.038)
-dish(*aux,.59,.59,.075)
-
-group('SQ_Head')
-# Vertical rear enclosure with a ribbed cover, sloping central hood facing forward.
-rings=[]
-for z,w,b,t in ((-1.72,.72,-.51,1.16),(-1.45,.78,-.60,1.22),
-                  (-.36,.74,-.71,1.23),(.36,.67,-.68,1.12),(.96,.55,-.56,.90),(1.58,.44,-.45,.65)):
-    rings.append([(-w+.10,b,z),(w-.10,b,z),(w,b+.13,z),(w,t-.09,z),
-                  (w-.08,t,z),(-w+.08,t,z),(-w,t-.09,z),(-w,b+.13,z)])
-prism(0,rings)
-box(1,0,.31,-1.748,1.38,1.63,.045,.045)
-for x in (-.48,-.24,0,.24,.48):box(0,x,.32,-1.781,.024,1.52,.022)
-for x,z,top in [(-.24,-.26,1.23),(.28,-.96,1.23)]:
-    box(2,x,top+.035,z,.45,.065,.41,.035)
-    box(1,x,top+.085,z,.30,.028,.24,.02)
-for side in (-1,1):
-    tube(1,(side*.54,.04,.45),(side*.54,.04,1.43),.20,.16,n=20)
-    tube(0,(side*.54,.04,1.43),(side*.54,.04,1.50),.16,.11,n=16)
-# Projecting shelf below the hood and its short access ladder.
-prism(1,[[(-w,y,z),(w,y,z),(w,y+.09,z),(-w,y+.09,z)]
-         for w,y,z in ((.83,-.82,-.51),(.77,-.81,.76),(.52,-.65,1.79))])
-slope_ladder((.79,-.67,.67),(.79,.76,.14),(0,0,.31),6)
-for side in (-1,1):
-    cx=side*(2.03 if side>0 else 1.77)
-    half_width=1.27 if side>0 else 1.01
-    half_height=1.54 if side>0 else 1.15
-    def leaf(u,v):
-        # The outer edge bows out at mid-height and the face curls vertically.
-        x=cx+side*(half_width*u*(1-.09*v*v) - .055*v*v)
-        y=.26+half_height*v+.075*u
-        z=.005+.38*v*v+.13*u+.10*u*u
-        return np.array((x,y,z))
-    us=np.linspace(-1,1,detail(13,7,5));vs=np.linspace(-1,1,detail(17,9,5))
-    def back(u,v):return leaf(u,v)-(0,0,.16+.34*(1-u*u))
-    for a,b in zip(us,us[1:]):
-        for c,d in zip(vs,vs[1:]):
-            q=[leaf(a,c),leaf(b,c),leaf(b,d),leaf(a,d)]
-            face(1,q,(0,0,1));face(0,[p-(0,0,.046) for p in reversed(q)],(0,0,-1))
-    for u in (-1,1):
-        for a,b in zip(vs,vs[1:]):
-            bar(1,leaf(u,a),leaf(u,b),.029)
-            edge_strip(2,leaf(u,a),leaf(u,b),.046,(side*u,0,0))
-    for v in (-1,1):
-        for a,b in zip(us,us[1:]):edge_strip(2,leaf(a,v),leaf(b,v),.046,(0,v,0))
-    for v in (-1,-.48,0,.48,1):
-        for j,(a,b) in enumerate(zip(us,us[1:])):
-            bar(2,leaf(a,v)-(0,0,.068),leaf(b,v)-(0,0,.068),.027)
-            bar(1,back(a,v),back(b,v),.032)
-            if abs(v)<.99:
-                bar(2,back(a,v),leaf(b,v)-(0,0,.07),.022)
-    for a,b in zip(us,us[1:]):
-        for c,d in [(-1,-.48),(-.48,0),(0,.48),(.48,1)]:
-            p,q=(a,b) if int(round((c+1)*2))%2 else (b,a)
-            bar(2,back(p,c),back(q,d),.023)
-    for u in (-1,0,1):
-        for a,b in zip(vs,vs[1:]):bar(2,back(u,a),back(u,b),.022)
-    tube(2,(side*.68,0,-.30),(side*1.98,0,-.48),.13,n=24)
-    tube(1,(side*1.20,0,-.30),(side*1.44,0,-.30),.192,n=24)
-
-# The fixed A-frame and moving head share the same rear bearing.
-shift_local_z(.30)
 
 # Compact game models. Z points forward on each MSV cargo bed.
 group('PS_Deck')
@@ -1297,18 +1637,6 @@ for side in (-1,1):
                 tube(3,(side*1.621,.79+.32*cos(a),z+.32*sin(a)),
                      (side*1.65,.79+.32*cos(a),z+.32*sin(a)),.044,n=6)
     box(1,side*1.31,1.64,9.42,.84,.12,3.8,.045)
-    # Inclined paired links, the knee pins and the two small hydraulic stays.
-    knee=(side*.96,6.6,5.55)
-    foot=(side*.96,1.47,8.9)
-    tip=(side*.96,16.0,.62)
-    clam_section_beam(0,foot,knee,.86,.27,(1,0,0))
-    clam_pierced_beam(knee,tip,.72,.24,(1,0,0),detail(11,11,7))
-    tube(1,(side*.79,6.60,5.55),(side*1.19,6.60,5.55),.53,n=18)
-    tube(2,(side*1.19,6.60,5.55),(side*1.25,6.60,5.55),.30,n=12)
-    clam_section_beam(1,(side*.98,8.44,6.33),(side*.98,8.97,4.35),.29,.21,(1,0,0))
-    tube(1,(side*.98,6.67,5.74),(side*.98,7.85,6.09),.13,n=12)
-    tube(3,(side*.98,7.84,6.087),(side*.98,8.45,6.33),.070,n=9)
-    tube(2,(side*.78,1.47,8.90),(side*1.19,1.47,8.90),.43,n=16)
     # Swing-out stabilizers splay to opposite sides of the deployed mast.
     root=(side*1.04,1.32,-.48);end=(side*6.28,1.03,-2.62)
     clam_pierced_beam(root,end,.57,.29,(.38*side,0,.92),6)
@@ -1329,6 +1657,32 @@ cylinder(2,0,1.90,-3.69,.32,.045,17)
 for z in (-2.32,-2.06,-1.80):box(1,0,1.52,z,.93,.055,.12)
 box(1,0,1.39,11.28,2.56,.40,.27,.055)
 box(0,0,1.58,-.06,2.19,1.0,2.20,.12)
+# Store moving sections in hinge-local coordinates. The neutral assembly still uses
+# the same world positions and UVs as the deployed model.
+def clam_hinge(y,z):
+    for triangles in faces.values():
+        for triangle in triangles:
+            for i,((x,py,pz),normal,uv) in enumerate(triangle):
+                triangle[i]=((x,py-y,pz-z),normal,uv)
+
+group('CL_Braces')
+for side in (-1,1):
+    # Inclined paired links, the knee pins and the two small hydraulic stays.
+    knee=(side*.96,6.6,5.55)
+    foot=(side*.96,1.47,8.9)
+    tip=(side*.96,16.0,.62)
+    clam_section_beam(0,foot,knee,.86,.27,(1,0,0))
+    clam_pierced_beam(knee,tip,.72,.24,(1,0,0),detail(11,11,7))
+    tube(1,(side*.79,6.60,5.55),(side*1.19,6.60,5.55),.53,n=18)
+    tube(2,(side*1.19,6.60,5.55),(side*1.25,6.60,5.55),.30,n=12)
+    clam_section_beam(1,(side*.98,8.44,6.33),(side*.98,8.97,4.35),.29,.21,(1,0,0))
+    tube(1,(side*.98,6.67,5.74),(side*.98,7.85,6.09),.13,n=12)
+    tube(3,(side*.98,7.84,6.087),(side*.98,8.45,6.33),.070,n=9)
+    tube(2,(side*.78,1.47,8.90),(side*1.19,1.47,8.90),.43,n=16)
+bar(1,(-.97,8.45,6.33),(.97,8.45,6.33),.14)
+clam_hinge(1.47,8.9)
+
+group('CL_Mast')
 # Fixed lower sleeve and fully extended inner tube. The braces end on the sleeve.
 for lo,hi,base,neck in [(1.82,17.35,.93,.88),(17.31,33.38,.75,.70),(33.30,35.63,.57,.52)]:
     tube(0,(0,lo,0),(0,hi,0),base,neck,n=30)
@@ -1338,7 +1692,6 @@ for y in (2.43,15.95,17.35):
 for s in (-1,1):
     bar(1,(s*.96,16.01,.62),(s*.47,16.16,-.51),.119)
     tube(1,(s*.75,16,.62),(s*1.11,16,.62),.33,n=14)
-bar(1,(-.97,8.45,6.33),(.97,8.45,6.33),.14)
 # Ladder rails, individual rungs, stand-offs and open protective hoops.
 for bottom,top,z in [(1.75,17.22,-1.00),(17.29,33.18,-.84)]:
     for side in (-1,1):
@@ -1365,6 +1718,8 @@ for s in (-1,1):
         bar(2,(s*1.56,y,-1.48),(s*1.56,y,.94),.03)
         for z in (-1.48,.94):bar(2,(s*.67,y,z),(s*1.55,y,z),.03)
 cylinder(2,0,35.66,0,.63,.24,24)
+
+clam_hinge(1.82,0)
 
 group('CL_Hub')
 # Turntable, rear electronics housing, framed access covers and cradle.
@@ -1775,215 +2130,197 @@ for x in (-2.07,-.69,.69,2.07):
 
 # SNR-125 trailer, lattice pedestal and service platforms.
 group('Neva_Trailer')
-box(2,0,.63,0,.53,.27,3.82,.05)
-for s in (-1,1):
-    box(0,s*.48,.74,0,.14,.18,2.54)
-    for z in (-1.45,1.45):
-        tube(2,(0,.43,z),(s*.88,.43,z),.082,n=12)
-        tube(4,(s*.75,.43,z),(s*1.03,.43,z),.43,n=24)
-        tube(1,(s*1.031,.43,z),(s*1.064,.43,z),.253,n=16)
-        tube(2,(s*1.066,.43,z),(s*1.118,.43,z),.107,n=12)
-        bar(1,(s*.28,.57,z),(s*.78,.47,z),.074)
-        if LOD==0:
-            for j in range(6):
-                a=j*pi/3
-                tube(3,(s*1.062,.43+.178*cos(a),z+.178*sin(a)),
-                     (s*1.085,.43+.178*cos(a),z+.178*sin(a)),.021,n=6)
-    for x,z in [(s*1.93,.11),(.17,s*1.99)]:
-        bar(0,(0,.63,0),(x,.32,z),.087)
-        cylinder(2,x,.26,z,.062,.5)
-        tube(1,(x,.015,z),(x,.15,z),.222,.105,16)
-    for w in (-1,1):
-        bar(2,(s*.53,.82,w*1.15),(s*.39,2.49,w*.43),.071)
-        bar(1,(s*.47,1.42,w*.91),(s*.39,2.45,-w*.44),.044)
-        bar(1,(s*.47,1.42,w*.91),(-s*.46,.82,w*1.15),.041)
-    bar(2,(s*.48,1.42,-.92),(s*.48,1.42,.92),.045)
-cylinder(2,0,1.63,0,.175,1.68,16)
-cylinder(0,0,2.49,0,.63,.24,24)
-# Braced running gear and a short drawbar, with no boarding ladder.
+# The trailer runs across the reflector frontage. The narrow end wheel pairs
+# lie under the tips of the sloped channels when viewed from the front.
+for x in (-1.69,1.69):
+    tube(2,(x,.405,-.74),(x,.405,.74),.096,n=14)
+    for side in (-1,1):
+        radar_wheel((x,.405,side*.69),(0,0,side),.405,.223)
+        for k in range(detail(3,2,1)):
+            radar_wire(2,[(x-.31+k*.03,.51+k*.025,side*.42),(x,.43+k*.025,side*.42),
+                          (x+.31-k*.03,.51+k*.025,side*.42)],.034)
+    box(1,x,.57,0,.24,.14,1.16,.045)
 for side in (-1,1):
-    bar(2,(side*.51,.69,-1.16),(0,.48,-2.29),.062)
-    for z in (-1.45,1.45):
-        box(2,side*.586,.68,z,.19,.15,.626,.04)
-        if LOD==0:
-            for j in range(24):
-                a=j*pi/12
-                bar(4,(side*.752,.43+.427*cos(a),z+.427*sin(a)),
-                      (side*1.028,.43+.427*cos(a+.065),z+.427*sin(a+.065)),.011)
-tube(2,(0,.48,-2.15),(0,.48,-2.45),.074,n=12)
-for h,r in [(.94,.32),(1.06,.26),(2.36,.41)]:
-    cylinder(2,0,h,0,r,.134,20)
+    box(2,0,.52,side*.37,3.54,.19,.14,.026)
+    radar_wire(1,[(-1.64,.52,side*.37),(-2.01,.60,side*.37),(-3.23,.59,side*.045)],.042)
+    # A shallow pierced beam supports the widely spaced transverse feet.
+    z_end=side*2.03
+    sections=[]
+    for z,hw,h in ((side*.26,.17,.22),(side*1.04,.13,.17),(z_end,.105,.11)):
+        sections.append([(-hw,.49-h/2,z),(hw,.49-h/2,z),(hw,.49+h/2,z),(-hw,.49+h/2,z)])
+    prism(1,sections)
+    for t in (.31,.56,.78):
+        z=side*(.35+1.57*t)
+        for x in (-.123,.123):
+            tube(2,(x*.95,.49,z),(x*1.05,.49,z),.045,n=10)
+    radar_jack(0,z_end,.79,.24)
+for x in (-1.94,1.98):radar_jack(x,0,.72,.23)
+for x in (-1.50,-.64,.58,1.51):box(1,x,.56,0,.13,.14,.89)
+radar_wire(2,[(-3.22,.59,-.055),(-3.36,.59,-.081),(-3.42,.59,0),
+              (-3.36,.59,.081),(-3.22,.59,.055)],.027)
+box(0,-1.02,.92,-.08,.43,.70,.70,.055)
+box(2,-1.02,.93,.279,.36,.57,.029,.026)
+for x in (-1.18,-.86):box(1,x,.90,.30,.042,.105,.026)
+# Open trestle, central column, cable drums and inclined braces on both sides.
+cylinder(2,0,1.34,0,.155,1.81,n=20)
 for side in (-1,1):
-    for w in (-1,1):
-        a,b=np.array((side*.53,.82,w*1.15)),np.array((side*.39,2.49,w*.43))
-        c=b*[1,1,-1]
-        for j in range(3):
-            t=j/3
-            if LOD!=2:bar(2,a*(1-t)+b*t,(a*[1,1,-1])*(1-t-1/3)+c*(t+1/3),.026)
+    z=side*.37
+    radar_wire(1,[(-.83,.64,z),(-.42,1.45,z*.84),(-.18,2.25,z*.58)],.065)
+    radar_wire(1,[(.90,.64,z),(.46,1.47,z*.84),(.16,2.25,z*.58)],.067)
+    bar(2,(-.84,.68,z),(.45,1.47,z*.84),.045)
+    bar(2,(.91,.68,z),(-.43,1.47,z*.84),.043)
+    bar(1,(.44,1.48,z*.84),(-.16,2.15,-z*.62),.040)
+    radar_wire(2,[(-.81,.68,z),(.90,.68,z),(.90,.68,-z)],.045)
+    bar(1,(-.42,1.46,z*.84),(.46,1.46,z*.84),.041)
+    tube(2,(.92,.91,z-.15),(.92,.91,z+.15),.137,n=15)
+    for end in (-1,1):
+        tube(1,(.92,.91,z+end*.126),(.92,.91,z+end*.148),.171,n=15)
+for y,r,h in ((2.20,.42,.19),(2.32,.48,.12),(2.40,.53,.095)):
+    cylinder(2,0,y,0,r,h,n=24)
+# Stair approaches the gallery from the end of the chassis, over one axle.
+# Narrow open treads and return posts follow the stair profile.
+radar_stair((2.12,.59,-.07),(1.19,2.51,-.14),.46,10)
+for z in (-.315,.166):
+    radar_wire(1,[(2.12,.58,z),(2.16,.82,z),(2.14,1.03,z)],.038)
+    tube(2,(1.18,2.49,z-.05),(1.18,2.49,z+.05),.074,n=12)
 
-# Openwork underframe and two shallow lockers, independent of the yaw node.
-for s in (-1,1):
-    for k in (-1,1):
-        box(0,s*.457,.864,k*.705,.089,.092,1.396)
-        bar(2,(s*.45,.886,k*1.14),(s*.45,1.28,k*.27),.049)
-        if k>0:box(0,s*.457,1.29,0,.093,.069,1.718)
-    box(2,s*.60,1.12,-.86,.403,.675,.571,.043)
-    box(0,s*.805,1.123,-.863,.033,.602,.503)
-    box(1,s*.829,1.235,-.70,.022,.053,.092)
-    # Wider end pads with small hand wheels.
-    for x,z in [(s*1.93,.11),(.17,s*1.99)]:
-        cylinder(0,x,.388,z,.049,.46,10)
-        bar(1,(x-.118,.624,z),(x+.118,.624,z),.014)
-        cylinder(2,x,.023,z,.247,.037,16)
-    box(2,s*1.214,.427,.11,1.411,.063,.151)
-    box(0,s*1.20,.305,.11,1.433,.061,.137)
-    for k in range(6):
-        x=s*(.574+k*.236)
-        bar(0,(x,.302,.11),(x,.429,.11),.027)
-bar(2,(0,.538,-2.36),(0,.528,-2.83),.032)
 group('Neva_Platform')
-# Stepped central platform, thin open walkways and front box under the lip.
-side_prism(2,0,2.03,[(-1.06,.165),(-.806,-.129),(.74,-.129),(1.064,.11),(1.064,.28),(-1.06,.28)])
-box(0,0,.29,0,2.22,.066,2.25)
-box(2,0,.36,-.16,1.627,.108,1.10,.035)
-box(2,0,-.013,1.109,1.277,.46,.494,.027)
-box(0,0,-.017,1.366,1.214,.42,.038)
-for s in (-1,1):
-    # Sparse rails around thin gratings. Keep only one post at each turn.
-    x=s*1.58
-    for z in (-.938,.938):
-        box(2,s*1.268,.252,z,.704,.097,.073)
-        bar(2,(s*.91,-.054,z*.82),(s*1.532,.216,z),.038)
-        for t in (1.057,1.58):bar(2,(s*t,.263,z),(s*t,.882,z),.017)
-        for y in (.607,.872):bar(0,(s*1.057,y,z),(x,y,z),.014)
-    for y in (.606,.881,.28):bar(2,(x,y,-.943),(x,y,.943),.018)
-    for z in (-.357,.357):bar(2,(x,.268,z),(x,.882,z),.015)
-    if LOD==2:box(2,s*1.329,.289,0,.546,.039,1.843)
-    else:
-        for z in np.linspace(-.89,.89,detail(24,12,6)):
-            box(2,s*1.317,.303,z,.544,.039,detail(.045,.091,.126))
-    for j in range(4):
-        tube(4,(s*(.147+j*.215),.081,-1.053),(s*(.147+j*.215),.081,-1.071),.062,n=10)
-    # Pierced sides, two bearing collars and a narrow asymmetric back cabinet.
-    side_prism(0,s*.421,.166,[(-.54,.339),(.457,.339),(.223,2.196),(-.268,2.196)])
-    tube(2,(s*.39,2.06,0),(s*.62,2.06,0),.22,n=14)
-    tube(1,(s*.613,2.06,0),(s*.675,2.06,0),.146,n=14)
-    for j in range(6):
-        tube(4,(s*.493,.574+.216*j,.02),(s*.515,.574+.216*j,.02),.061,n=10)
-    bar(2,(s*.26,.36,-.933),(s*.43,1.61,-.23),.039)
-    bar(2,(s*.844,.04,1.019),(s*.811,-.394,1.479),.02)
-    bar(2,(s*.811,-.394,1.479),(0,-.394,1.479),.02)
-box(0,0,.973,-.098,.617,1.052,.68,.064)
-for j in range(5):box(2,0,.65+.12*j,-.454,.51,.047,.067)
-group('Neva_Antenna')
-# Swept side housings with recessed strips, separate spars and rear gussets.
-box(2,0,.243,-.041,.794,1.134,.966,.095)
-for s in (-1,1):
-    def slope(a,b,low,high,z0,z1,mat):
-        outline=[(s*(t+w),1.019-t+w) for t,w in [(a,low),(a,high),(b,high),(b,low)]]
-        prism(mat,[[(x,y,z) for x,y in outline] for z in (z0,z1)])
-    slope(.137,1.543,-.131,.158,-.716,.592,0)
-    slope(.163,1.527,.125,.211,-.64,.52,0)
-    slope(.185,1.559,-.174,-.114,-.632,.55,2)
-    slope(.133,1.611,-.124,.142,.57,.707,2)
-    slope(.11,1.585,-.108,.109,.683,.751,1)
-    slope(.153,1.532,-.046,.054,.736,.766,0)
-    for k in range(10):
-        t=.19+k*.138
-        slope(t,t+.066,-.129,-.052,.745,.779,2)
-    for z in (-.664,.543):
-        slope(.184,1.476,.176,.224,z-.029,z+.029,2)
-    if LOD!=2:
-        for t in (.215,1.47):
-            slope(t,t+.023,.2,.234,-.645,.523,0)
-    # Triangular casing, dark lower shelf and a structural lattice on the back.
-    prism(0,[[(s*.123,.686,z),(s*1.547,-.482,z),(s*.585,-.441,z),(s*.137,-.277,z)]
-             for z in (-.693,.384)])
-    for z in (-.731,.392):
-        bar(2,(s*.276,.54,z),(s*1.481,-.426,z),.05)
-        bar(2,(s*.197,-.32,z),(s*1.508,-.464,z),.044)
-    for j in range(4):
-        x=.327+j*.249
-        bar(1,(s*x,-.331,-.733),(s*(x+.205),.57-(x-.124)*.843,-.733),.032)
-    for x,y in ((.236,.51),(.595,.184),(.923,-.115)):
-        tube(2,(s*x,y,.44),(s*x,y,.793),.107,n=12)
-        tube(1,(s*x,y,.79),(s*x,y,.839),.071,n=12)
-        tube(4,(s*x,y,.833),(s*x,y,.862),.034,n=8)
-    for dz in (-.379,.25):
-        box(0,s*.484,.114,dz,.176,.244,.21,.023)
-# The lower assembly has one swept arm under the centre of the screen.
-# The shallow embossed cheek follows the same outline without a second spar.
-arm=[(.364,-.192),(.907,-.289),(1.603,-.548),(1.715,-.531),(1.829,-.409),
-     (1.94,-.522),(1.89,-.665),(1.737,-.736),(1.574,-.716),(.872,-.454),(.364,-.337)]
-side_prism(0,0,.217,arm)
-if LOD!=2:
-    side_prism(2,0,.225,[(.511,-.25),(.891,-.319),(1.615,-.589),(1.736,-.569),
-                          (1.817,-.499),(1.861,-.559),(1.721,-.674),(1.581,-.66),(.892,-.403),(.511,-.342)])
-side_prism(0,0,.347,[(1.698,-.575),(1.91,-.087),(2.14,-.193),(2.285,-.412),(2.148,-.738)])
-tube(0,(-.221,-.443,2.003),(.221,-.443,2.003),.255,n=24)
-for s in (-1,1):
-    tube(2,(s*.208,-.443,2.003),(s*.232,-.443,2.003),.208,n=22)
-    tube(1,(s*.227,-.443,2.003),(s*.247,-.443,2.003),.178,n=22)
-    tube(2,(s*.241,-.443,2.003),(s*.271,-.443,2.003),.121,n=18)
-    tube(0,(s*.261,-.443,2.003),(s*.297,-.443,2.003),.089,n=18)
-    if LOD!=2:
-        for i in range(8):
-            a=i*pi/4
-            y,z=-.443+.149*cos(a),2.003+.149*sin(a)
-            tube(2,(s*.244,y,z),(s*.256,y,z),.014,n=6)
-        for z,y in ((1.914,-.123),(2.116,-.203)):
-            tube(0,(s*.081,y,z),(s*.183,y,z),.047,n=9)
-            tube(2,(s*.176,y,z),(s*.195,y,z),.019,n=8)
-# Concave lower screen.
-for a,b in zip(np.linspace(-.47,.47,13),np.linspace(-.47,.47,13)[1:]):
-    def screen(x,y):return np.array([x,y,.898+.453*x*x-.122*y])
-    q=[screen(x,y) for x,y in ((a,-.319),(b,-.319),(b,.394),(a,.394))]
-    face(0,q,(0,0,1));face(2,[u-[0,0,.028] for u in q],(0,0,-1))
-    for v in (-.319,.394):bar(2,screen(a,v),screen(b,v),.018)
-box(2,0,.991,-.155,.459,.638,.382,.036)
-box(0,0,.625,-.773,1.021,.319,.433,.039)
-# Tilt the curved upper face into a diamond and run the open truss above its centre.
-def neva_panel(u,v):
-    a=pi*.242
-    y=.775*u*sin(a)+.64*v*cos(a)
-    return np.array([.775*u*cos(a)-.64*v*sin(a),1.626+.83*y+.138*u*u,
-        .134+.282*u*u-.556*y])
-xs=np.linspace(-1,1,detail(19,11,7))
-ys=np.linspace(-1,1,detail(7,4,3))
-thick=np.array([0,0,.076])
-for x0,x1 in zip(xs,xs[1:]):
-    for y0,y1 in zip(ys,ys[1:]):
-        q=[neva_panel(x,y) for x,y in [(x0,y0),(x1,y0),(x1,y1),(x0,y1)]]
-        face(1,q,(-.2,.26,1));face(2,[p-thick for p in q],(.2,-.26,-1))
-    for v in (-1,1):
-        a,b=neva_panel(x0,v),neva_panel(x1,v)
-        face(0,[a,b,b-thick,a-thick],(-v,v,0))
-        bar(0,a,b,.023)
-for s in (-1,1):
-    for a,b in zip(ys,ys[1:]):
-        p,q=neva_panel(s,a),neva_panel(s,b)
-        face(0,[p,q,q-thick,p-thick],(s,s,0))
-    bar(2,neva_panel(s*.68,-.58)-thick,(s*.197,.91,-.25),.061)
-for x0,x1 in zip(xs,xs[1:]):
-    if LOD!=2:
-        for v in (-.78,-.37,.04,.45,.86):
-            bar(2,neva_panel(x0,v)-thick,neva_panel(x1,v)-thick,.026)
-if LOD!=2:
-    for u in np.linspace(-1,1,10):
-        bar(2,neva_panel(u,-.97)-thick,neva_panel(u,.97)-thick,.027)
-def boom(i,t):
-    foot=neva_panel([.024,.362,.063][i],[1.,1.,.844][i])
-    # Wide footplate on the rim, tapering to a short cap.
-    return foot*(1-t)+np.array([-.31+.029*(i-1),2.862,1.16])*t+[0,.123*sin(t*pi),0]
-for k in range(3):
-    for t in np.arange(4)/4:
-        bar(2,boom(k,t),boom(k,t+.25),.018)
-        if LOD!=2:
-            bar(2,boom(k,t),boom((k+1)%3,t+.25),.012)
-            bar(2,boom(k,t),boom((k+1)%3,t),.013)
-tube(2,(-.31,2.879,1.18),(-.275,2.681,1.025),.066,.136,12)
-tube(4,(-.276,2.687,1.029),(-.27,2.663,1.009),.123,n=12)
+# The gallery is deeper fore and aft than it first appears in front view.
+# The drop-down end panel, cantilevered aft landing and open front stirrup
+# give the platform its asymmetric side silhouette.
+box(2,0,2.54,-.27,2.34,.18,2.06,.04)
+for side in (-1,1):
+    x=side*1.13
+    side_prism(0,x,.083,[(-1.36,2.06),(.50,2.06),(.75,2.22),(.75,2.62),(-1.36,2.62)])
+    for z in (-1.33,-.77,-.15,.42):box(1,x+side*.053,2.35,z,.038,.49,.032)
+    box(2,x*.81,2.60,-.20,.38,.045,2.14)
+    radar_rail((x,2.63,-1.32),(x,2.63,.69),3,.52)
+    radar_rail((x,2.63,.69),(side*.56,2.63,.69),1,.43)
+    bar(2,(x*.72,2.27,-1.16),(x,2.59,-1.61),.043)
+    side_prism(0,side*.52,.14,[(-.43,2.61),(.28,2.61),(.39,3.10),
+                               (.20,4.52),(.11,4.67),(-.18,4.67),(-.39,4.33)])
+    tube(2,(side*.43,4.67,0),(side*.63,4.67,0),.19,n=18)
+    tube(1,(side*.63,4.67,0),(side*.68,4.67,0),.124,n=15)
+for z in (-1.35,.72):
+    radar_girder(-1.13,1.13,2.52,z,.38,7)
+# Rear rail and grating stand above the deeper folded side panels.
+box(1,-.38,2.71,-1.60,1.47,.085,.57,.029)
+for k in range(detail(17,11,7)):
+    x=-1.05+1.36*k/(detail(17,11,7)-1)
+    box(2,x,2.77,-1.59,.026,.018,.52)
+radar_rail((-1.12,2.75,-1.87),(.35,2.75,-1.87),3,.57)
+radar_rail((-1.12,2.75,-1.87),(-1.12,2.75,-1.32),1,.57)
+box(0,0,2.45,.84,1.22,.78,.15,.043)
+for x in (-.62,.62):
+    radar_wire(1,[(x,2.77,.77),(x,2.76,1.18),(x,2.04,1.18),(x,2.04,.81)],.024)
+bar(1,(-.62,2.05,1.17),(.62,2.05,1.17),.025)
+box(2,0,3.37,-.46,.63,.94,.46,.05)
+for j in range(7):box(0,0,3.12+j*.077,-.699,.51,.025,.035)
 
+group('Neva_Antenna')
+# Long paired channels form the inverted V. Each one has a folded,
+# twin-lipped opening at the front and a much deeper triangular aft casing.
+def neva_channel(side,t,w,z):
+    return np.array([side*(.33+1.89*t+.69*w),5.58-1.86*t+.70*w,z])
+channel_outline=[(-.25,-.17),(.23,-.17),(.26,-.04),(.24,.23),(.19,.42),
+                 (.13,.47),(.072,.43),(.082,.27),(-.061,.26),(-.105,.43),
+                 (-.205,.43),(-.253,.29)]
+for side in (-1,1):
+    prism(0,[[neva_channel(side,t,w,z) for w,z in channel_outline] for t in (0,1)])
+    for w in (-.184,.157):
+        bar(1,neva_channel(side,0,w,.44),neva_channel(side,1,w,.44),.033)
+    for t in (.17,.52,.86):
+        p=neva_channel(side,t,-.255,.16)
+        tube(2,p-[0,0,.05],p+[0,0,.079],.091,n=13)
+        tube(1,p+[0,0,.079],p+[0,0,.10],.059,n=12)
+    # The tips are comparatively shallow; the inner end flares out aft
+    # almost to the tail of the upper gearbox.
+    def cheek(t):
+        span=1-t
+        return [neva_channel(side,t,-.18,.00),neva_channel(side,t,.21,.00),
+                neva_channel(side,t,.16,-.28-.94*span),
+                neva_channel(side,t,-.13,-.30-1.07*span)]
+    prism(0,[cheek(t) for t in (0,.23,.69,1)])
+    for t in (.12,.56):
+        p=neva_channel(side,t,-.15,-.31-(1-t)*1.06)
+        box(1,*p,.32,.115,.031,.023)
+    for h in (4.11,4.56,5.25):
+        x=side*(.79 if h<5 else .39)
+        tube(1,(x,h,.01),(x,h,.18),.132,.122,n=16)
+        tube(2,(x,h,.18),(x,h,.203),.080,n=12)
+# Back of the head: a squared horizontal housing above a tilted, triangular
+# case. Round caps protrude at both ends of the top transverse shaft.
+box(0,0,5.47,-.65,1.29,.40,.96,.064)
+box(1,.02,5.70,-.47,.86,.075,.68,.034)
+side_prism(0,0,1.02,[(-1.33,5.31),(-1.15,5.45),(-.12,5.42),
+                     (.10,4.88),(.02,3.72),(-.20,3.64),(-1.36,5.04)])
+for side in (-1,1):
+    tube(0,(side*.56,5.48,-.92),(side*.80,5.48,-.92),.147,n=16)
+    tube(2,(side*.79,5.48,-.92),(side*.83,5.48,-.92),.11,n=13)
+box(0,0,4.51,-.68,1.15,.46,.87,.065)
+for k in range(detail(10,6,3)):
+    box(2,-.49+.98*k/(detail(10,6,3)-1),4.53,-1.132,.025,.27,.030)
+
+# A nearly square lower face has a curved profile in side view. Its
+# elongated lower arm carries the drum-shaped head well forward of the deck.
+def neva_lower(u,v):
+    return np.array([.54*u,4.03+.54*v,.47+.14*v+.15*v*v+.036*u*u])
+vs=np.linspace(-1,1,detail(13,9,7))
+for c,d in zip(vs,vs[1:]):
+    pts=[neva_lower(-1,c),neva_lower(1,c),neva_lower(1,d),neva_lower(-1,d)]
+    radar_sheet(1,pts,(0,-.25,1),.064)
+    for side in (-1,1):bar(0,neva_lower(side,c),neva_lower(side,d),.024)
+for side in (-1,1):
+    side_prism(2,side*.40,.095,[(-.15,3.49),(.41,3.47),(.54,4.29),(.34,4.38),(-.17,4.12)])
+    tube(2,(side*.43,3.65,.18),(side*.59,3.65,.18),.158,n=15)
+    radar_wire(2,[(side*.64,4.12,.11),(side*.71,3.84,.15),(side*.62,3.62,.23)],.022)
+arm_base=np.array([0,3.58,.26]);arm_end=np.array([0,2.96,2.49])
+tube(1,arm_base,arm_end,.108,.103,n=16)
+tube(0,arm_base,arm_base+.13*(arm_end-arm_base),.145,n=16)
+side_prism(0,0,.28,[(2.32,2.91),(2.38,3.17),(2.54,3.37),(2.71,3.33),(2.81,3.15),
+                     (2.76,2.93),(2.60,2.82),(2.45,2.83)])
+for side in (-1,1):
+    for radius,x in ((.202,.157),(.152,.199),(.092,.230)):
+        tube(1,(side*(x-.046),3.08,2.58),(side*x,3.08,2.58),radius,n=15)
+    if LOD!=2:
+        radar_wire(2,[(side*.09,3.27,2.70),(side*.14,3.07,2.85),(side*.12,2.84,2.73),
+                      (side*.09,2.82,2.50)],.017)
+# The upper reflector sits on one corner. A diagonal rim and the almost
+# upright cupped profile are distinctive in front and end elevation.
+def neva_upper(u,v):
+    return np.array([.65*u-.48*v,6.34+.63*u+.51*v,
+                     -.12-.24*u-.31*v+.13*v*v+.18*u*u])
+us=np.linspace(-1,1,detail(15,9,7));vs=np.linspace(-1,1,detail(11,7,5))
+for a,b in zip(us,us[1:]):
+    for c,d in zip(vs,vs[1:]):
+        pts=[neva_upper(a,c),neva_upper(b,c),neva_upper(b,d),neva_upper(a,d)]
+        radar_sheet(1,pts,(0,.42,.9),.064,[(.5+.43*u,.5+.43*v) for u,v in [(a,c),(b,c),(b,d),(a,d)]])
+    for v in (-1,1):bar(0,neva_upper(a,v),neva_upper(b,v),.025)
+# Narrow seams across the skin and folded end lips make the tilted face
+# readable at close range. Rivets are confined to the closest mesh.
+for v in (-.43,.34):
+    radar_wire(1,[neva_upper(u,v)+[0,0,.009] for u in us],.010)
+for u in (-1,1):
+    radar_wire(0,[neva_upper(u,v) for v in vs],.031)
+    if LOD==0:
+        for v in np.linspace(-.9,.9,8):
+            point=neva_upper(u*.97,v)
+            tube(1,point+[0,0,.004],point+[0,0,.017],.012,n=6)
+for u in (-1,-.54,0,.53,1):
+    radar_wire(2,[neva_upper(u,v)-[0,.045,.089] for v in vs],.031)
+    bar(2,neva_upper(u,-.50)-[0,.04,.10],(.26*u,5.65,-.50),.044)
+for side in (-1,1):
+    tube(2,(side*.14,5.70,-.35),(side*.34,5.70,-.35),.14,n=16)
+# Triangular overhead arm visible through the space above the diagonal face.
+start=neva_upper(.71,.91);tip=np.array([.71,7.53,1.05])
+radar_truss(start,tip,.28,.28,.33,4)
+bar(1,neva_upper(.95,.50),start+[0,.14,.26],.039)
+tube(1,tip+[0,.062,.060],tip-[0,.074,.10],.08,.11,n=14)
+tube(2,tip-[0,.074,.10],tip-[0,.085,.113],.103,n=14)
+# Keep the deployed height used by the game. Plan proportions follow the
+# freestanding reference trailer, including the drawbar and lowered feet.
+radar_rebase({'Neva_Trailer':(0,0,0),'Neva_Platform':(0,2.61,0),'Neva_Antenna':(0,4.67,0)},
+             (5.80969,7.598309,5.14730))
 
 group('ST_Hull')
 def st_section(z,bottom,top,base,shoulder):

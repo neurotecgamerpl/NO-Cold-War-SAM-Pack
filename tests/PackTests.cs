@@ -9,22 +9,75 @@ static class PackTests {
     static void Check(bool success,string label){
         if(!success)throw new Exception("Pack check failed: "+label);
     }
+    // Exercise the game's opportunity calculation on a missile-only catalogue entry.
+    // These are plain catalogue values, so this check does not need a Unity scene.
+    static void CheckMissileRole(Assembly dll,Assembly game){
+        var carrier=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(game.GetType("VehicleDefinition",true));
+        var weapon=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(game.GetType("WeaponInfo",true));
+        var target=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(game.GetType("MissileDefinition",true));
+        var typeField=target.GetType().GetField("typeIdentity");
+        var type=Activator.CreateInstance(typeField.FieldType);
+        typeField.FieldType.GetField("missile").SetValue(type,1f);
+        typeField.SetValue(target,type);
+        var score=target.GetType().GetMethod("GetOpportunity");
+        var role=carrier.GetType().GetField("roleIdentity");
+        var effectiveness=weapon.GetType().GetField("effectiveness");
+        Func<float> opportunity=()=>(float)score.Invoke(target,new[]{role.GetValue(carrier)}) *
+                                    (float)score.Invoke(target,new[]{effectiveness.GetValue(weapon)});
+        Check(opportunity()==0f,"missile requires a positive role on both definitions");
+        dll.GetType("S75Pack.GameTargets",true).GetMethod("EnableMissiles",Internal).Invoke(null,new[]{carrier,weapon});
+        Check(opportunity()>0f,"native missile opportunity after registration");
+    }
     static void Main(string[] args){
         var root=Path.GetFullPath(args.Length>0?args[0]:".");
         var dll=Assembly.LoadFile(Path.Combine(root,"bin/Release/S75GroundBattery.dll"));
         var version=System.Diagnostics.FileVersionInfo.GetVersionInfo(dll.Location);
-        Check(version.FileVersion=="1.1.25.0" && version.ProductVersion=="1.1.25","version metadata");
-        Check(dll.GetName().Version.ToString()=="1.1.25.0","assembly version");
+        Check(version.FileVersion=="1.2.0.0" && version.ProductVersion=="1.2.0","version metadata");
+        Check(dll.GetName().Version.ToString()=="1.2.0.0","assembly version");
+        // Exercise the same RPC lookup Harmony runs during plugin initialization.
+        var message=dll.GetType("S75Pack.ShilkaLookMessage",true);
+        var receiver=(MethodInfo)message.GetMethod("TargetMethod",Internal).Invoke(null,null);
+        var game=receiver.DeclaringType.Assembly;
+        CheckMissileRole(dll,game);
+        var payload=receiver.GetParameters();
+        Check(receiver.DeclaringType==game.GetType("Unit",true) && payload.Length==2 &&
+              payload[0].ParameterType==typeof(byte) && payload[1].ParameterType.GetGenericArguments().Single()==game.GetType("PersistentID",true),
+              "Shilka station receiver");
+        var definition=game.GetType("MissileDefinition",true);
+        var cache=definition.GetField("cachedMass",BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.DeclaredOnly);
+        Check(cache!=null && cache.FieldType==typeof(float?) && definition.GetField("mass").FieldType==typeof(float),
+              "separate cached and catalogue masses");
         var keys=dll.GetType("S75Pack.CatalogKeys",true);
         var ids=(string[])keys.GetField("All",Internal).GetValue(null);
-        Check(ids.Length==34 && ids.Distinct().Count()==34 && ids.All(k=>k.StartsWith("cwsp_",StringComparison.Ordinal)),"catalogue IDs");
+        Check(ids.Length==39 && ids.Distinct().Count()==39 && ids.All(k=>k.StartsWith("cwsp_",StringComparison.Ordinal)),"catalogue IDs");
+        Check(new[]{"cwsp_Buk","cwsp_BukRadar","cwsp_BukRound"}.All(id=>ids.Contains(id)),"Buk catalogue");
+        var buk=dll.GetType("S75Pack.BukStats",true);
+        Check((int)buk.GetField("Cells",Internal).GetRawConstantValue()==4,"Buk round count");
+        foreach(var pair in new System.Collections.Generic.Dictionary<string,float>{
+            {"Range",35000f},{"Length",5.55f},{"Diameter",.4f},{"Span",.86f},{"Loaded",690f},
+            {"Dry",350f},{"Effect",70f},{"Burn",15f},{"PeakTime",10f},{"Mach",3f},{"Limit",18f},
+            {"VehicleLength",9.96f},{"Width",3.25f},{"Height",3.8f},{"RadarHeight",9.02f}
+        })Check((float)buk.GetField(pair.Key,Internal).GetRawConstantValue()==pair.Value,"Buk "+pair.Key);
+        var speed=buk.GetMethod("SpeedKeyframe",Internal);
+        foreach(float seconds in new[]{.1f,5f,9.98f,10f,12f,15f}){
+            float sample=(float)speed.Invoke(null,new object[]{seconds,990f,0f});
+            Check(Math.Abs(sample-Math.Min(990f,99f*seconds))<.001f,"Buk keyframe "+seconds);
+        }
+        foreach(int hz in new[]{30,50,60,144}){
+            float previous=0f;
+            for(int i=1;i<=15*hz;i++){
+                var sampled=(float)speed.Invoke(null,new object[]{(float)i/hz,990f,previous});
+                Check(sampled>=previous && sampled<=990f && (sampled==990f)==(i>=10*hz),"Buk speed clock at "+hz);
+                previous=sampled;
+            }
+        }
         var audio=dll.GetType("S75Pack.GyroSound",true);
         Check((float)audio.GetField("Level",Internal).GetRawConstantValue()==.45f,"spin level");
         Check(new[]{"ArcTrack","MapArc","GameArcPose","AdatsParty","AdatsCandidates","GameTimeline"}.All(a=>dll.GetType("S75Pack."+a)!=null),"components");
         var project=new XmlDocument();project.Load(Path.Combine(root,"ColdWarSAM.csproj"));
         var assets=project.SelectNodes("//ItemGroup/EmbeddedResource[@Include]");
         Console.WriteLine(assets.Count+" resources in project, assembly has "+string.Join(", ",dll.GetManifestResourceNames()));
-        Check(assets.Count==8 && dll.GetManifestResourceNames().Length==8,"resource count");
+        Check(assets.Count==12 && dll.GetManifestResourceNames().Length==12,"resource count");
         foreach(XmlElement asset in assets){
             var key=asset.GetAttribute("LogicalName");
             using(var src=dll.GetManifestResourceStream(key))
@@ -41,7 +94,7 @@ static class PackTests {
         var clam=Enum.Parse(kind,"ClamShell");
         Check((float)rules.GetMethod("SweepSeconds",Internal).Invoke(null,new[]{clam})==3f,"Clam Shell refresh");
         var ad=Enum.Parse(kind,"Adats");
-        Check((int)ad==23 && Enum.GetValues(kind).Length==24,"ADATS catalogue append");
+        Check((int)ad==23 && Enum.GetValues(kind).Length==27 && (int)Enum.Parse(kind,"Osa")==24,"ADATS catalogue append");
         Check((float)rules.GetMethod("ScanRPM",Internal).Invoke(null,new[]{ad})==60f,"ADATS rotation");
         Check((float)rules.GetMethod("SweepSeconds",Internal).Invoke(null,new[]{ad})==1f,"ADATS refresh");
         Check((float)rules.GetField("S300RackAngle",Internal).GetRawConstantValue()==86f,"S-300P deployed model pose");
@@ -49,7 +102,7 @@ static class PackTests {
         Check((int)stationType.GetField("FlapTrackLimit",Internal).GetRawConstantValue()==6,"Flap Lid accepts six distinct contacts");
         var floors=new System.Collections.Generic.Dictionary<string,float>{
             {"S300P",25f},{"PAC1",30f},{"PAC2",30f},{"Launcher",100f},{"Gammon",300f},
-            {"Neva",100f},{"Hawk",60f},{"Strela",0f},{"Adats",0f}
+            {"Neva",100f},{"Hawk",60f},{"Strela",0f},{"Adats",0f},{"Buk",0f}
         };
         var floor=rules.GetMethod("MinimumTargetAltitude",Internal);
         var envelope=rules.GetMethod("Envelope",Internal);
@@ -60,6 +113,11 @@ static class PackTests {
                 bool accepts=(bool)envelope.Invoke(null,new object[]{launcher,10000f*10000f,entry.Value+offset,85000f});
                 Check(accepts==(offset>=0f),entry.Key+" altitude boundary "+offset);
             }
+        }
+        var bukKind=Enum.Parse(kind,"Buk");
+        foreach(float distance in new[]{34999f,35000f,35001f}){
+            var accepts=(bool)envelope.Invoke(null,new object[]{bukKind,distance*distance,500f,35000f});
+            Check(accepts==(distance<=35000f),"Buk catalogue boundary at "+distance);
         }
         var radarFamily=rules.GetMethod("RadarFamily",Internal);
         foreach(var group in new[]{
@@ -75,7 +133,6 @@ static class PackTests {
             bool accepts=(bool)envelope.Invoke(null,new object[]{Enum.Parse(kind,"S300P"),distance*distance,500f,85000f});
             Check(accepts==(distance>=5000f),"S-300P editor range boundary");
         }
-        var clam=Enum.Parse(kind,"ClamShell");
         Check((float)rules.GetMethod("ScanRPM",Internal).Invoke(null,new[]{clam})==20f,"Clam Shell rotation");
         Check((float)rules.GetMethod("SweepSeconds",Internal).Invoke(null,new[]{clam})==3f,"Clam Shell full rotation");
         Check((float)rules.GetField("S300ShotRange",Internal).GetRawConstantValue()==85000f,"S-300P game catalogue");
@@ -95,6 +152,6 @@ static class PackTests {
         var load=dll.GetType("S75Pack.StrelaLoad",true);
         Check((int)load.GetField("Capacity",Internal).GetRawConstantValue()==12,"stock");
         Check((int)load.GetField("Cells",Internal).GetRawConstantValue()==4,"ready");
-        Console.WriteLine("Passed compiled DLL checks: "+assets.Count+" embedded files, 25 vehicles and stations, ADATS 8+8, 1 s, TPS 296 km, 12 rpm, 5 s, MPQ, Strela 4+8.");
+        Console.WriteLine("Passed compiled DLL checks: "+assets.Count+" embedded files, 28 vehicles and stations, ADATS 8+8, 1 s, TPS 296 km, 12 rpm, 5 s, MPQ, Strela 4+8.");
     }
 }

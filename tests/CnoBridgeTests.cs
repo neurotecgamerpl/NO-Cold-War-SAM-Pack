@@ -37,7 +37,7 @@ namespace UnityEngine {
         public bool enabled=true,activeInHierarchy=true;
         public MonoBehaviour gameObject {get{return this;}}
         public MonoBehaviour transform {get{return this;}}
-        public Vector3 position,forward,velocity;
+        public Vector3 position,forward,linearVelocity;
         public object component;
         public object secondComponent;
         public T GetComponentInChildren<T>(bool inactive) where T:class{return GetComponent<T>();}
@@ -185,14 +185,15 @@ namespace S75Pack {
     }
     static class Rules {
         internal static bool Is(Unit u,string k){return u && u.key==k;}
-        internal static bool ImmediatePilotWarning(Missile m){return Is(m,CatalogKeys.FiveV55R)||Is(m,CatalogKeys.HawkRound)||Is(m,CatalogKeys.Round);}
+        internal static bool BukRound(Missile m){return Is(m,CatalogKeys.BukRound);}
+        internal static bool ImmediatePilotWarning(Missile m){return BukRound(m)||Is(m,CatalogKeys.FiveV55R)||Is(m,CatalogKeys.HawkRound)||Is(m,CatalogKeys.Round);}
         internal static bool NevaRound(Missile m){return false;}
         internal static bool AdatsRound(Missile m){return false;}
         internal static bool PatriotRound(Missile m){return false;}
         internal static bool HasMapArc(Missile m){return Is(m,CatalogKeys.FiveV55R);}
         internal static bool StrelaRound(Missile m){return false;}
         internal static bool Director(Unit u){return true;}
-        internal static bool Launcher(Unit u){return u && Array.IndexOf(new[]{CatalogKeys.Launcher,CatalogKeys.Neva,CatalogKeys.PAC1,CatalogKeys.PAC2,CatalogKeys.S300P,CatalogKeys.Hawk,CatalogKeys.Gammon},u.key)>=0;}
+        internal static bool Launcher(Unit u){return u && Array.IndexOf(new[]{CatalogKeys.Buk,CatalogKeys.Launcher,CatalogKeys.Neva,CatalogKeys.PAC1,CatalogKeys.PAC2,CatalogKeys.S300P,CatalogKeys.Hawk,CatalogKeys.Gammon},u.key)>=0;}
         internal static bool LiveRadar(Radar r){return r && r.gameObject.activeInHierarchy && r.activated && r.IsOperational() && !r.jammed;}
         internal static bool PatriotLauncher(int k){return false;}
         internal static bool Dedicated(int k){return false;}
@@ -214,7 +215,8 @@ namespace S75Pack {
         internal bool IsOnTarget(){return true;}
         internal Unit selection;
         internal Unit GetTarget(){return selection;}
-        internal bool Permits(Unit u){return false;}
+        internal bool Permits(Unit u){return unit.key==CatalogKeys.Buk && u==selection;}
+        internal bool Facing(Unit u){return u==selection;}
     }
 }
 static class BridgeTest {
@@ -296,7 +298,7 @@ static class BridgeTest {
     }
     static void TestLauncherEvents(){
         foreach(string key in new[]{CatalogKeys.S300P,CatalogKeys.Launcher,CatalogKeys.Neva,CatalogKeys.Gammon,
-                                    CatalogKeys.Hawk,CatalogKeys.PAC1,CatalogKeys.PAC2,CatalogKeys.Adats,CatalogKeys.Strela10}){
+                                    CatalogKeys.Hawk,CatalogKeys.PAC1,CatalogKeys.PAC2,CatalogKeys.Adats,CatalogKeys.Strela10,CatalogKeys.Buk}){
             var actor=new Aircraft();
             var rack=new BatteryUnit{selection=actor};
             var owner=rack.unit;
@@ -326,6 +328,17 @@ static class BridgeTest {
             Check(ws.events==1,key+" ignores previous and empty selection");
             rack.selection=actor;ws.Fire(owner,actor);
             Check(ws.events==2,key+" accepts fresh event after reacquisition");
+            if(key==CatalogKeys.Buk){
+                var peer=new Radar();
+                rack.detectors.Add(peer);
+                rack.sensor.detectedTargets.Clear();
+                peer.detectedTargets.Add(actor);
+                Check(StationRequest.IsCurrent(rack,actor),"Buk receives the game's optional 9S18 event");
+                rack.detectors.Remove(peer);
+                Check(!StationRequest.IsCurrent(rack,actor),"detached peer's stale event expires");
+                rack.sensor.detectedTargets.Add(actor);
+                Check(StationRequest.IsCurrent(rack,actor),"Buk keeps its native local event source");
+            }
             if(key==CatalogKeys.Strela10){
                 rack.detectors.Clear();
                 var optical=new TargetDetector{enabled=false};
@@ -417,7 +430,7 @@ static class BridgeTest {
         var actor=new Aircraft{positionStamp=731};
         var stale=new Aircraft{positionStamp=99};
         UnitRegistry.entries.Add(actor.persistentID,actor);
-        foreach(var key in new[]{CatalogKeys.Round,CatalogKeys.FiveV55R}){
+        foreach(var key in new[]{CatalogKeys.Round,CatalogKeys.FiveV55R,CatalogKeys.BukRound}){
             var round=new Missile{key=key,owner=new Unit{radar=new Radar()},targetID=actor.persistentID};
             round.seeker=new SARHSeeker{missile=round};
             foreach(var local in new Unit[]{null,stale,actor}){
@@ -536,7 +549,7 @@ static class BridgeTest {
         Check(!CnoBridge.ControlsTracking && !CnoBridge.ControlsRadar,"absent");
         Check(hook.GetTrackingStrength(u)==0 && !radar.CanSeeRadarReturn(u),"CWSP callbacks");
         hook.radarSource=radar;
-        foreach(var key in new[]{CatalogKeys.Round,CatalogKeys.FiveV55R}){
+        foreach(var key in new[]{CatalogKeys.Round,CatalogKeys.FiveV55R,CatalogKeys.BukRound}){
             hook.missile=new Missile{key=key};
             Check(hook.GetTrackingStrength(u)==9,key+" reaches the native callback without a reservation");
         }

@@ -80,6 +80,68 @@ class ArtworkTests(unittest.TestCase):
                     self.assertGreater(len(xy), 30)
                     np.testing.assert_allclose(np.ptp(xy, axis=0), diameter, atol=.045)
 
+    def test_refitted_radar_models(self):
+        offsets = {
+            'PRV': {'G_Trailer': (0, 0, 0), 'PRV_Yaw': (0, 1.26, 0),
+                    'PRV_Head': (0, 6.50, 1.24)},
+            'SNR': {'Neva_Trailer': (0, 0, 0), 'Neva_Platform': (0, 2.61, 0),
+                    'Neva_Antenna': (0, 4.67, 0)},
+            '5N62': {'SQ_Base': (0, 0, 0), 'SQ_Yaw': (0, .79, 0),
+                     'SQ_Head': (0, 6.28, -.35)}}
+        for path in sorted(ASSETS.glob('shapes*.bin.gz')):
+            with self.subTest(level=path.name):
+                parts = {k: [] for k in offsets}
+                for key, mat, vertices in sections(path):
+                    for radar, pieces in offsets.items():
+                        if key not in pieces:
+                            continue
+                        points = vertices[:, :3] + pieces[key]
+                        parts[radar].append(points)
+                        if key == 'PRV_Head' and mat == 8:
+                            open_ends = points
+                        if key == 'PRV_Head' and mat == 0:
+                            sheet = points
+                lo, hi = open_ends[:, 1].min(), open_ends[:, 1].max()
+                self.assertAlmostEqual(hi-lo, 10., places=4)
+                center = (hi+lo)/2
+                self.assertFalse(np.any(np.abs(open_ends[:, 1]-center) < 2.85))
+                for x in (-2., 2.):
+                    self.assertLess(np.linalg.norm(sheet-[x, center, 2.23], axis=1).min(), .0001)
+                for radar, dims, tol in [('PRV', [7.10739, 11.54479, 7.83691], .022),
+                                         ('SNR', [5.80969, 7.598309, 5.14730], .00002),
+                                         ('5N62', [11.8, 9.47265, 9.0], .00008)]:
+                    shell = np.concatenate(parts[radar])
+                    self.assertAlmostEqual(shell[:, 1].min(), 0., places=5)
+                    np.testing.assert_allclose(np.ptp(shell, axis=0), dims, atol=tol)
+                # Just beyond the reflector all boom members sit to one side.
+                head = np.concatenate([verts[:, :3] + offsets['PRV']['PRV_Head']
+                                       for key, mat, verts in sections(path)
+                                       if key == 'PRV_Head' and mat in (1, 2)])
+                throat = head[(head[:, 2] > 2.81) & (head[:, 2] < 3.08) &
+                              (np.abs(head[:, 1] - center) < 1.9)]
+                self.assertGreater(len(throat), 10)
+                self.assertGreater(throat[:, 0].min(), 1.55)
+                # The two road axles are across the head frontage. The black
+                # tyre clusters make this check independent of drawbar length.
+                tyres = np.concatenate([v[:, :3] for key, mat, v in sections(path)
+                                        if key == 'Neva_Trailer' and mat == 4])
+                self.assertGreater(np.ptp(tyres[:, 0]), 2.0 * np.ptp(tyres[:, 2]))
+                # The nose of the centre partition and the lower horn
+                # extend in front of the short, clipped shelf at every LOD.
+                sq_head = np.concatenate([v[:, :3] + offsets['5N62']['SQ_Head']
+                                          for k, mat, v in sections(path) if k == 'SQ_Head'])
+                blade = sq_head[(np.abs(sq_head[:, 0]) < .11) & (sq_head[:, 1] > 7.65)]
+                tray = sq_head[(sq_head[:, 2] > 3.2) & (np.abs(sq_head[:, 0]) > .75)
+                               & (sq_head[:, 1] < 6.14)]
+                hood = sq_head[(sq_head[:, 0] < -.25) & (sq_head[:, 1] > 6.25)
+                               & (sq_head[:, 1] < 6.95)]
+                self.assertAlmostEqual(blade[:, 2].max(), 4.44, delta=.02)
+                self.assertAlmostEqual(tray[:, 2].max(), 3.98, delta=.025)
+                self.assertGreater(hood[:, 2].max(), blade[:, 2].max() + .022)
+                # The end cap extends 0.115 m beyond its marked 3.5 m centre.
+                cap = np.concatenate(parts['PRV'])
+                self.assertAlmostEqual(cap[:, 2].max() - 2.00 - .115, 3.5, places=4)
+
     def test_artwork_slots(self):
         with Image.open(ASSETS/'rounds.png') as im:
             self.assertEqual(im.size, (2048, 4096))

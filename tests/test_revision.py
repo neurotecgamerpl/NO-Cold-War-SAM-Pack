@@ -48,15 +48,40 @@ class ClamShellMesh(unittest.TestCase):
         for path in sorted(ASSETS.glob("shapes*.bin.gz")):
             groups = load(path)
             pieces = [np.vstack([tri for _,tri in groups[key]]) + offset
-                      for key,offset in (("CL_Base",(0,0,0)),("CL_Hub",(0,35.8,0)),("CL_Array",(0,36.3,1.09)))]
-            fixed = pieces[0].reshape(-1,3)
-            reflector_bottom = pieces[2][:,:,1].min()
+                      for key,offset in (("CL_Base",(0,0,0)),("CL_Braces",(0,1.47,8.9)),("CL_Mast",(0,1.82,0)),("CL_Hub",(0,35.8,0)),("CL_Array",(0,36.3,1.09)))]
+            fixed = np.vstack(pieces[:3]).reshape(-1,3)
+            reflector_bottom = pieces[4][:,:,1].min()
             # The mast stays in place. Its outboard handrails must clear the turning head at any azimuth.
             wide = np.hypot(fixed[:,0],fixed[:,2]) > 1.5
             self.assertLess(fixed[wide,1].max(), reflector_bottom - .15)
             geometry = np.vstack(pieces)
             self.assertAlmostEqual(geometry[:,:,1].min(), 0, places=4)
             self.assertAlmostEqual(geometry[:,:,1].max(), 39, places=4)
+
+    def test_wreck_hinges_and_antenna_clearance(self):
+        for path in sorted(ASSETS.glob("shapes*.bin.gz")):
+            with self.subTest(path=path):
+                data=load(path)
+                def points(key):
+                    return np.vstack([tris for _,tris in data[key]]).reshape(-1,3)
+                # The grounded portion contains wheels and the trailer bed.
+                self.assertLess(points("CL_Base")[:,1].max(),4)
+                mast=points("CL_Mast")
+                self.assertGreater(mast[:,1].max(),33)
+                braces=points("CL_Braces")
+                a=np.deg2rad(59)
+                braced_y=1.47+braces[:,1]*np.cos(a)+braces[:,2]*np.sin(a)
+                self.assertGreater(braced_y.min(),-.05)
+                self.assertLess(braced_y.max(),4)
+                head=np.vstack((points("CL_Hub")+(0,33.98,0),
+                                points("CL_Array")+(0,34.48,1.09)))
+                for yaw in range(0,360,15):
+                    az=np.deg2rad(yaw)
+                    z=head[:,2]*np.cos(az)-head[:,0]*np.sin(az)
+                    slope=min(.04,((1.79+z)/head[:,1]).min())
+                    angle=np.pi/2+np.arctan(slope)
+                    resting_y=1.82+head[:,1]*np.cos(angle)+z*np.sin(angle)
+                    self.assertLess(abs(resting_y.min()),.06)
 
 
 class RevisionTest(unittest.TestCase):
@@ -105,7 +130,7 @@ class RevisionTest(unittest.TestCase):
         for path in sorted(ASSETS.glob("shapes*.bin.gz")):
             with self.subTest(path=path):
                 data = load(path)
-                self.assertEqual(len(data), 86)
+                self.assertEqual(len(data), 88)
                 if names is None:
                     names = set(data)
                 self.assertEqual(names, set(data))
@@ -124,7 +149,7 @@ class RevisionTest(unittest.TestCase):
 
     def test_clip(self):
         resources = ET.parse(ROOT / "ColdWarSAM.csproj").findall('./ItemGroup/EmbeddedResource')
-        self.assertEqual(len(resources), 8)
+        self.assertEqual(len(resources), 12)
         files = {r.attrib['LogicalName']: ROOT / r.attrib['Include'] for r in resources}
         self.assertTrue(all(p.is_file() for p in files.values()))
         with wave.open(str(files['S75.StrelaGyro']), 'rb') as f:

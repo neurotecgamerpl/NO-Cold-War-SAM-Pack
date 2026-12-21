@@ -435,7 +435,9 @@ public sealed partial class BatteryUnit:MonoBehaviour {
             case Kind.Gammon: range=BatterySupport.Read(kind==Kind.Gammon?linked.unit:unit,target).Range;break;
             default: range=Rules.MaxRange;break;
         }
-        target.CheckRadarAlt();
+        // Aircraft.CheckRadarAlt can queue a physics mode change for the next
+        // fixed update. Let the aircraft own that update and read its cached value.
+        if (!(target is Aircraft)) target.CheckRadarAlt();
         return Rules.Envelope(shooter,distance,target.radarAlt,range);
     }
     private bool HasCandidate(Unit origin){

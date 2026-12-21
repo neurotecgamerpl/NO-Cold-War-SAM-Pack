@@ -10,7 +10,6 @@ using UnityEngine.Rendering.Universal.Internal;
 namespace S75Pack {
 // Use the game's particle shaders and camera culling on both optical samples.
 // Read-only depth selects fragments on the camera side of the mod smoke.
-[HarmonyPatch]
 internal static class SmokeForeground {
     private delegate void BuildList(RenderGraph graph,ref CullingResults cull,DrawingSettings drawing,
                                     FilteringSettings filter,RenderStateBlock state,ref RendererListHandle list);
@@ -26,11 +25,11 @@ internal static class SmokeForeground {
         }
     }
 
-    private static MethodBase TargetMethod() {
+    internal static MethodBase TargetMethod() {
         return AccessTools.Method(SmokeCloudPass.Weather.DeclaringType,"AddRenderPasses");
     }
     private static void Postfix(ScriptableRenderer renderer) {
-        if (!(renderer is UniversalRenderer) || SmokeCloudPass.Recovery.Disabled || SmokeDepthShape.Active.Count==0) return;
+        if (!SmokeWeatherHooks.Active || !(renderer is UniversalRenderer) || SmokeCloudPass.Recovery.Disabled || SmokeDepthShape.Active.Count==0) return;
         if (LatePass==null) LatePass=new CompositePass();
         renderer.EnqueuePass(LatePass);
     }
@@ -77,13 +76,12 @@ internal static class SmokeForeground {
         } catch (Exception e) { SmokeCloudPass.Fail("selecting pre-cloud effects",e); }
     }
 
-    [HarmonyPatch(typeof(DrawObjectsPass),"Render")]
     internal static class TransparentPass {
         private static readonly FieldInfo native = AccessTools.Field(typeof(UniversalRenderer),"m_RenderTransparentForwardPass");
         private static void Postfix(DrawObjectsPass __instance,RenderGraph renderGraph,ContextContainer frameData,
                                     uint batchLayerMask,bool ___m_IsOpaque,FilteringSettings ___m_FilteringSettings,
                                     List<ShaderTagId> ___m_ShaderTagIdList,RenderStateBlock ___m_RenderStateBlock) {
-            if (___m_IsOpaque || SmokeCloudPass.Recovery.Disabled || !frameData.Contains<SmokeCloudFrame>()) return;
+            if (!SmokeWeatherHooks.Active || ___m_IsOpaque || SmokeCloudPass.Recovery.Disabled || !frameData.Contains<SmokeCloudFrame>()) return;
             var state=frameData.Get<SmokeCloudFrame>();
             if (!state.separate) return;
             try {

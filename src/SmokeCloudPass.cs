@@ -15,6 +15,9 @@ internal sealed class SmokeCloudFrame : ContextItem {
     internal readonly Plane[] planes = new Plane[6];
     internal readonly List<SmokeDepthShape> visible = new List<SmokeDepthShape>();
     internal Camera camera;
+    internal RenderGraph graph;
+    internal object weather;
+    internal object[] marchArgs;
     internal Matrix4x4 view, projection, screenTransform;
     internal bool separate, prepared;
     internal int recordedFrame;
@@ -25,6 +28,9 @@ internal sealed class SmokeCloudFrame : ContextItem {
     public override void Reset() {
         separate = prepared = false;
         camera = null;
+        graph = null;
+        weather = null;
+        marchArgs = null;
         visible.Clear();
         air = plume = transmission = distance = TextureHandle.nullHandle;
         coverage = default(RendererListHandle);
@@ -32,16 +38,12 @@ internal sealed class SmokeCloudFrame : ContextItem {
     }
 }
 
-[HarmonyPatch]
 internal static class SmokeCloudPass {
     private const string Feature = "NuclearOption.Effects.VolumetricClouds.VolumetricCloudFeature+";
-    internal static readonly Type Weather = typeof(LevelInfo).Assembly.GetType(Feature+"CloudPass",true);
-    private static readonly MethodInfo march = AccessTools.Method(Weather,"RecordRaymarchPass");
-    private static readonly MethodInfo compose = AccessTools.Method(Weather,"RecordCompositePass");
+    internal static Type Weather { get { return typeof(LevelInfo).Assembly.GetType(Feature+"CloudPass",true); } }
     private static readonly MethodInfo queue = AccessTools.PropertyGetter(typeof(ScriptableRenderer),"activeRenderPassQueue");
     private static CopyDepthPass copier;
     internal static readonly SmokeRenderRecovery Recovery = new SmokeRenderRecovery();
-    private static bool compositePatched;
     internal static void ObserveErrors() { Application.logMessageReceived += OnRenderError; }
     private static void OnRenderError(string message,string stack,LogType type) {
         if (type!=LogType.Error && type!=LogType.Exception && type!=LogType.Assert) return;
@@ -51,59 +53,51 @@ internal static class SmokeCloudPass {
         if (message.StartsWith("Render Graph Execution error",StringComparison.OrdinalIgnoreCase) ||
             message.StartsWith("Render Graph Recording error",StringComparison.OrdinalIgnoreCase) ||
             (stack!=null && (stack.Contains("S75Pack.SmokeLayers") || stack.Contains("S75Pack.SmokeDepthShape") ||
-                             stack.Contains("S75Pack.SmokeCloudPass") || stack.Contains("S75Pack.SmokeForeground"))))
+                             stack.Contains("S75Pack.SmokeCloudPass") || stack.Contains("S75Pack.SmokeWeatherHooks") ||
+                             stack.Contains("S75Pack.SmokeForeground"))))
             Fail("Unity reported: " + message);
     }
     internal static void Fail(string stage,Exception exception = null) {
+        SmokeWeatherHooks.ClearPending();
         if (Recovery.Disable()) Plugin.Log?.LogWarning("CWSP smoke: native rendering for the rest of this session (" + stage + ")." +
             (exception == null ? "" : "\n" + exception.GetBaseException()));
     }
 
-    private static MethodBase TargetMethod() { return AccessTools.Method(Weather,"RecordRenderGraph"); }
-    // Leave the native scene-depth reads intact. Only branch at composition, where
-    // both the stock cloud result and the original camera colour/depth are available.
-    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> body, ILGenerator generator) {
-        foreach (var instruction in body) {
-            if (!instruction.Calls(compose)) { yield return instruction; continue; }
-
-            // Preserve the actual camera pass and its receiver, arguments and call count.
-            // A failure in a CWSP stage can only disable our own optional work.
-            var parameters = compose.GetParameters();
-            var args = new LocalBuilder[parameters.Length + 1];
-            args[0] = generator.DeclareLocal(Weather);
-            for (int i=0; i<parameters.Length; i++) args[i+1] = generator.DeclareLocal(parameters[i].ParameterType);
-            for (int i=args.Length-1; i>=0; i--) {
-                var store = new CodeInstruction(OpCodes.Stloc,args[i]);
-                if (i==args.Length-1) store.MoveLabelsFrom(instruction);
-                yield return store;
-            }
-            foreach (var arg in args) yield return new CodeInstruction(OpCodes.Ldloc,arg);
-            yield return new CodeInstruction(OpCodes.Ldarg_2);
-            yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(SmokeCloudPass),"TryPrepare"));
-            foreach (var arg in args) yield return new CodeInstruction(OpCodes.Ldloc,arg);
-            yield return instruction;
-            compositePatched = true;
-        }
-    }
-
-    [HarmonyPatch]
     internal static class PreCloudFilter {
-        private static MethodBase TargetMethod() {
-            return AccessTools.Method(typeof(LevelInfo).Assembly.GetType(Feature+"PreCloudObjectsPass",true),"RecordRenderGraph");
+        internal static MethodBase TargetMethod() {
+            return AccessTools.Method(typeof(LevelInfo).Assembly.GetType(Feature+"PreCloudObjectsPass",true),"RecordRenderGraph",new[]{typeof(RenderGraph),typeof(ContextContainer)});
         }
-        private static void Postfix(RenderGraph renderGraph,ContextContainer frameContext) {
+        private static void Postfix(RenderGraph __0,ContextContainer __1) {
+            if (!SmokeWeatherHooks.Active) return;
+            var renderGraph=__0;
+            var frameContext=__1;
             if (Recovery.Disabled || !frameContext.Contains<SmokeCloudFrame>()) return;
             var state=frameContext.Get<SmokeCloudFrame>();
             if (!state.separate) return;
             try {
                 var depth=frameContext.Get<UniversalResourceData>().cameraDepthTexture;
                 RecordSmokeLayers(renderGraph,depth,frameContext,state);
+                SmokeWeatherHooks.Begin(renderGraph,state);
             } catch (Exception e) { Fail("recording smoke particles",e); }
+        }
+        private static bool IsMask(List<CodeInstruction> code,int i) {
+            return i>0 && i+2<code.Count && code[i].opcode==OpCodes.Ldc_I4_M1 &&
+                code[i-1].opcode==OpCodes.Ldc_I4 && code[i+1].opcode==OpCodes.Ldc_I4_0 &&
+                code[i+2].operand is ConstructorInfo && ((ConstructorInfo)code[i+2].operand).DeclaringType==typeof(FilteringSettings);
+        }
+        private static readonly MethodInfo create=AccessTools.Method(typeof(RenderGraph),"CreateRendererList",
+            new[]{typeof(RendererListParams).MakeByRefType()});
+        internal static void Validate(List<CodeInstruction> code) {
+            int masks=0,lists=0;
+            for (int i=0;i<code.Count;i++) {
+                if (IsMask(code,i)) masks++;
+                if (create!=null && code[i].Calls(create)) lists++;
+            }
+            if (masks!=1 || lists!=1) throw new NotSupportedException("Unrecognized pre-cloud renderer list");
         }
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> body) {
             var code = new List<CodeInstruction>(body);
-            var create = AccessTools.Method(typeof(RenderGraph),"CreateRendererList",
-                new[]{typeof(RendererListParams).MakeByRefType()});
+            Validate(code);
             for (int i=0;i<code.Count;i++) {
                 if (code[i].Calls(create)) {
                     yield return new CodeInstruction(OpCodes.Dup).MoveLabelsFrom(code[i]);
@@ -112,9 +106,7 @@ internal static class SmokeCloudPass {
                     yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(SmokeForeground),"CapturePreCloud"));
                 }
                 // FilteringSettings(range, PreCloud, uint.MaxValue, 0)
-                if (i>0 && i+2<code.Count && code[i].opcode==OpCodes.Ldc_I4_M1 &&
-                    code[i-1].opcode==OpCodes.Ldc_I4 && code[i+1].opcode==OpCodes.Ldc_I4_0 &&
-                    code[i+2].operand is ConstructorInfo && ((ConstructorInfo)code[i+2].operand).DeclaringType==typeof(FilteringSettings)) {
+                if (IsMask(code,i)) {
                     yield return new CodeInstruction(OpCodes.Ldarg_1).MoveLabelsFrom(code[i]);
                     yield return new CodeInstruction(OpCodes.Ldarg_2);
                     yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(SmokeCloudPass),"PreCloudMask"));
@@ -123,7 +115,8 @@ internal static class SmokeCloudPass {
         }
     }
     private static uint PreCloudMask(RenderGraph graph,ContextContainer frame) {
-        if (!compositePatched || Recovery.Disabled) return uint.MaxValue;
+        SmokeWeatherHooks.ClearPending();
+        if (!SmokeWeatherHooks.Active || Recovery.Disabled) return uint.MaxValue;
         try {
             if (Recovery.MissedFrame(Time.frameCount)) Fail("previous smoke frame was not completed");
             if (Recovery.Disabled || queue==null || SmokeDepthShape.Active.Count==0) return uint.MaxValue;
@@ -133,12 +126,26 @@ internal static class SmokeCloudPass {
             return uint.MaxValue;
         }
     }
+    // A pre-cloud pass also runs on cameras where volumetric clouds are off.
+    // Leave those particles in the native draw, even with a late pass queued.
+    internal static ScriptableRenderPass FindWeather(List<ScriptableRenderPass> passes) {
+        ScriptableRenderPass result=null;
+        Type type=Weather;
+        foreach (var pass in passes) {
+            if (!type.IsInstanceOfType(pass)) continue;
+            if (result!=null) return null;
+            result=pass;
+        }
+        return result;
+    }
     private static uint SelectVisible(RenderGraph graph,ContextContainer frame) {
         var camera = frame.Get<UniversalCameraData>();
         var cam = camera.camera;
         if (!cam || cam.stereoEnabled || camera.cameraTargetDescriptor.dimension!=TextureDimension.Tex2D) return uint.MaxValue;
         var passes = (List<ScriptableRenderPass>)queue.Invoke(camera.renderer,null);
         if (SmokeForeground.LatePass==null || !passes.Contains(SmokeForeground.LatePass)) return uint.MaxValue;
+        var weather=FindWeather(passes);
+        if (weather==null) return uint.MaxValue;
         var state = frame.GetOrCreate<SmokeCloudFrame>();
         GeometryUtility.CalculateFrustumPlanes(cam,state.planes);
         state.visible.Clear();
@@ -171,6 +178,7 @@ internal static class SmokeCloudPass {
             copier = new CopyDepthPass(RenderPassEvent.BeforeRenderingTransparents,shader,false,true,true,"CWSP resolved smoke depth");
         }
         state.visible.Sort((a,b) => a.Queue==b.Queue ? b.sortDistance.CompareTo(a.sortDistance) : a.Queue.CompareTo(b.Queue));
+        state.weather = weather;
         state.camera = cam;
         state.view = camera.GetViewMatrix();
         state.projection = camera.GetProjectionMatrix();
@@ -179,24 +187,6 @@ internal static class SmokeCloudPass {
         Recovery.Begin(state.recordedFrame);
         state.separate = true;
         return ~SmokeDepthShape.RenderingBit;
-    }
-    private static void TryPrepare(object weather,RenderGraph graph,TextureHandle sky,TextureHandle sceneDepth,
-                                  TextureHandle cameraColor, TextureHandle shape,TextureHandle macro,TextureHandle profile,
-                                  TextureHandle erosion,TextureHandle warp,TextureHandle haze,ContextContainer frame) {
-        if (Recovery.Disabled) return;
-        try {
-            if (!frame.Contains<SmokeCloudFrame>()) return;
-            var state = frame.Get<SmokeCloudFrame>();
-            if (!state.prepared) return;
-            var skyDesc = sky.GetDescriptor(graph);
-            skyDesc.name = "CWSP weather sampled to smoke";
-            var nearSky = SmokeLayers.NewTexture(graph,skyDesc);
-            march.Invoke(weather,new object[]{graph,nearSky,state.distance,shape,macro,profile,erosion,warp,haze});
-            var local = new object[]{graph,nearSky,state.distance,state.plume,shape,macro,profile,erosion,warp,haze};
-            compose.Invoke(weather,local);
-            local[3] = state.air;
-            compose.Invoke(weather,local);
-        } catch (Exception e) { Fail("recording smoke",e); }
     }
     private static void RecordSmokeLayers(RenderGraph graph,TextureHandle sceneDepth,ContextContainer frame,SmokeCloudFrame state) {
         var desc = state.sampleDescriptor;
@@ -214,14 +204,20 @@ internal static class SmokeCloudPass {
         state.air = air; state.plume = plume; state.transmission = transmission; state.distance = distance;
         SmokeForeground.MarkCoverage(graph,state.coverage,distance);
         SmokeForeground.DrawPair(graph,state,ref state.preCloud);
-        state.prepared = true;
+        state.prepared = false;
     }
     internal static void TryFinish(RenderGraph graph,ContextContainer frame) {
         if (Recovery.Disabled) return;
         try {
             if (!frame.Contains<SmokeCloudFrame>()) return;
             var state = frame.Get<SmokeCloudFrame>();
-            if (!state.separate || !state.prepared) return;
+            if (!state.separate) return;
+            SmokeWeatherHooks.ClearPending();
+            if (!state.prepared || !ReferenceEquals(state.graph,graph) || state.recordedFrame!=Time.frameCount ||
+                !ReferenceEquals(state.camera,frame.Get<UniversalCameraData>().camera)) {
+                Fail("missing weather sample for this camera");
+                return;
+            }
             var resources = frame.Get<UniversalResourceData>();
             SmokeForeground.DrawPair(graph,state,ref state.postCloud);
             Finish(graph,state,resources.activeColorTexture);

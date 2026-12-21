@@ -20,7 +20,12 @@ class SmokeDepthTests(unittest.TestCase):
     def test_native_weather_keeps_the_original_scene_depth(self):
         cloud = (SRC / "SmokeCloudPass.cs").read_text()
         self.assertIn("copier.Render(graph,frame,distance,sceneDepth,false", cloud)
-        self.assertIn("graph,nearSky,state.distance,state.plume", cloud)
+        hooks = (SRC / "SmokeWeatherHooks.cs").read_text()
+        self.assertIn("march.Copy(state.marchArgs,nearSky,state.distance)", hooks)
+        self.assertIn("compose.Copy(native,nearSky,state.distance)", hooks)
+        self.assertIn("sample[compose.colour]=state.plume", hooks)
+        self.assertIn("sample[compose.colour]=state.air", hooks)
+        self.assertNotIn('AccessTools.Method(Weather,"RecordRenderGraph")', cloud)
 
     def test_imported_camera_targets_do_not_need_a_graph_descriptor(self):
         cloud = (SRC / "SmokeCloudPass.cs").read_text()

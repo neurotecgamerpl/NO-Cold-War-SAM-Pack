@@ -18,16 +18,22 @@ namespace S75Pack {
 [BepInPlugin("no.ground.s75battery","Cold War SAM Pack",Plugin.Release)]
 [BepInDependency(CnoBridge.Id,BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin:BaseUnityPlugin {
-    internal const string Release="1.2.0";
+    internal const string Release="1.2.1";
     internal static ManualLogSource Log;
-    private void OnDestroy(){SmokeCloudPass.Release();CnoBridge.Reset();Salvos.Clear();AdatsParty.Clear();}
+    private void OnDestroy(){
+        SmokeWeatherHooks.Stop();
+        try { SmokeCloudPass.Release(); }
+        catch (Exception e) { Log?.LogWarning("CWSP cloud disposal: "+e.GetBaseException().Message); }
+        CnoBridge.Reset();Salvos.Clear();AdatsParty.Clear();
+    }
     private void Start(){CnoBridge.Tick(Time.realtimeSinceStartup,true);}
     private void Update(){CnoBridge.Tick(Time.realtimeSinceStartup);}
     private void Awake(){
         Log=Logger;
-        SmokeCloudPass.ObserveErrors();
         new Harmony("no.ground.s75battery").PatchAll(typeof(Plugin).Assembly);
         Log.LogInfo("Cold War SAM Pack "+Release+" loaded.");
+        Log.LogInfo("CWSP physics | built-in aircraft refresh guard active");
+        SmokeWeatherHooks.Start();
         CnoBridge.Tick(Time.realtimeSinceStartup,true);
     }
 }

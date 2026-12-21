@@ -32,8 +32,8 @@ static class PackTests {
         var root=Path.GetFullPath(args.Length>0?args[0]:".");
         var dll=Assembly.LoadFile(Path.Combine(root,"bin/Release/S75GroundBattery.dll"));
         var version=System.Diagnostics.FileVersionInfo.GetVersionInfo(dll.Location);
-        Check(version.FileVersion=="1.2.0.0" && version.ProductVersion=="1.2.0","version metadata");
-        Check(dll.GetName().Version.ToString()=="1.2.0.0","assembly version");
+        Check(version.FileVersion=="1.2.1.0" && version.ProductVersion=="1.2.1","version metadata");
+        Check(dll.GetName().Version.ToString()=="1.2.1.0","assembly version");
         // Exercise the same RPC lookup Harmony runs during plugin initialization.
         var message=dll.GetType("S75Pack.ShilkaLookMessage",true);
         var receiver=(MethodInfo)message.GetMethod("TargetMethod",Internal).Invoke(null,null);
